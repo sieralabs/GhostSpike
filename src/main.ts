@@ -305,6 +305,8 @@ function mount(app: HTMLElement): void {
       lastPropControlId = propId;
     }
 
+    const pendingPreset = dirtyControls.has(presetSelect) ? presetSelect.value : null;
+
     rebuildMarkOptions(show, markId);
     rebuildPropOptions(show, propId);
 
@@ -313,6 +315,9 @@ function mount(app: HTMLElement): void {
     if (!dirtyControls.has(markNameInput)) setInputValue(markNameInput, mark?.name ?? '');
     if (!dirtyControls.has(propNameInput)) setInputValue(propNameInput, prop?.name ?? '');
     if (prop && !dirtyControls.has(presetSelect)) presetSelect.value = prop.presetMarkId;
+    if (prop && dirtyControls.has(presetSelect)) {
+      presetSelect.value = pendingPreset && show.marks.some((item) => item.id === pendingPreset) ? pendingPreset : prop.presetMarkId;
+    }
 
     applyMarkButton.disabled = !mark;
     removeMarkButton.disabled = !mark;
