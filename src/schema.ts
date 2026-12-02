@@ -156,6 +156,16 @@ function isRecord(value: unknown): value is UnknownRecord {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function keyPath(path: string, key: string): string {
+  return path === '' ? key : `${path}.${key}`;
+}
+
+function validateKeys(record: UnknownRecord, path: string, allowed: readonly string[], addError: AddError): void {
+  for (const key of Object.keys(record)) {
+    if (!allowed.includes(key)) addError(keyPath(path, key), `unexpected field ${JSON.stringify(key)} in schema version ${SCHEMA_VERSION}`);
+  }
+}
+
 function stringValue(value: unknown, path: string, addError: AddError): string | undefined {
   if (typeof value === 'string') return value;
   addError(path, 'must be a string');
@@ -222,6 +232,7 @@ export function validateShow(value: unknown): ParseResult {
       return { ok: false, errors: [{ path: '$', message: 'show must be an object' }] };
     }
 
+    validateKeys(value, '', ['schemaVersion', 'id', 'title', 'stage', 'marks', 'props', 'roles', 'cues'], addError);
     const version = value.schemaVersion;
     if (typeof version !== 'number' || !Number.isFinite(version)) {
       addError('schemaVersion', `must be a finite number; supported schema version is ${SCHEMA_VERSION}`);
@@ -233,6 +244,7 @@ export function validateShow(value: unknown): ParseResult {
 
     const stage = recordValue(value.stage, 'stage', addError);
     if (stage) {
+      validateKeys(stage, 'stage', ['width', 'depth', 'wing'], addError);
       numberValue(stage.width, 'stage.width', addError);
       numberValue(stage.depth, 'stage.depth', addError);
       numberValue(stage.wing, 'stage.wing', addError);
@@ -245,11 +257,13 @@ export function validateShow(value: unknown): ParseResult {
         const path = `marks[${index}]`;
         const mark = recordValue(marks[index], path, addError);
         if (!mark) continue;
+        validateKeys(mark, path, ['id', 'label', 'name', 'position'], addError);
         const id = idValue(mark.id, `${path}.id`, addError);
         stringValue(mark.label, `${path}.label`, addError);
         stringValue(mark.name, `${path}.name`, addError);
         const position = recordValue(mark.position, `${path}.position`, addError);
         if (position) {
+          validateKeys(position, `${path}.position`, ['x', 'y'], addError);
           numberValue(position.x, `${path}.position.x`, addError);
           numberValue(position.y, `${path}.position.y`, addError);
         }
@@ -264,6 +278,7 @@ export function validateShow(value: unknown): ParseResult {
         const path = `props[${index}]`;
         const prop = recordValue(props[index], path, addError);
         if (!prop) continue;
+        validateKeys(prop, path, ['id', 'name', 'presetMarkId'], addError);
         const id = idValue(prop.id, `${path}.id`, addError);
         stringValue(prop.name, `${path}.name`, addError);
         const presetMarkId = stringValue(prop.presetMarkId, `${path}.presetMarkId`, addError);
@@ -278,6 +293,7 @@ export function validateShow(value: unknown): ParseResult {
         const path = `roles[${index}]`;
         const role = recordValue(roles[index], path, addError);
         if (!role) continue;
+        validateKeys(role, path, ['id', 'name'], addError);
         const id = idValue(role.id, `${path}.id`, addError);
         stringValue(role.name, `${path}.name`, addError);
         roleEntries.push({ path, idPath: `${path}.id`, id });
@@ -291,6 +307,7 @@ export function validateShow(value: unknown): ParseResult {
         const path = `cues[${cueIndex}]`;
         const cue = recordValue(cues[cueIndex], path, addError);
         if (!cue) continue;
+        validateKeys(cue, path, ['id', 'label', 'standby', 'moves'], addError);
         const id = idValue(cue.id, `${path}.id`, addError);
         stringValue(cue.label, `${path}.label`, addError);
         stringValue(cue.standby, `${path}.standby`, addError);
@@ -301,6 +318,7 @@ export function validateShow(value: unknown): ParseResult {
             const movePath = `${path}.moves[${moveIndex}]`;
             const move = recordValue(moves[moveIndex], movePath, addError);
             if (!move) continue;
+            validateKeys(move, movePath, ['id', 'roleId', 'propId', 'toMarkId', 'note'], addError);
             const moveId = idValue(move.id, `${movePath}.id`, addError);
             const roleId = stringValue(move.roleId, `${movePath}.roleId`, addError);
             const propId = stringValue(move.propId, `${movePath}.propId`, addError);

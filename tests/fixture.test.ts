@@ -142,6 +142,12 @@ describe('validateShow broken copies', () => {
     expectRefusedAt(broken, 'stage.width');
   });
 
+  it('refuses a stored move origin with its JSON path', () => {
+    const broken = copySample();
+    broken.cues[0].moves[0].originMarkId = 'pt-sl';
+    expectRefusedAt(broken, 'cues[0].moves[0].originMarkId');
+  });
+
   it('refuses a duplicate ID with its JSON path', () => {
     const broken = copySample();
     broken.marks[1].id = broken.marks[0].id;
