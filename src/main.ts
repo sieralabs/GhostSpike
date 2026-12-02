@@ -155,15 +155,17 @@ function mount(app: HTMLElement): void {
   );
   const applyMarkButton = element('button', 'Apply mark changes');
   applyMarkButton.type = 'submit';
+  const addMarkButton = element('button', 'Add mark');
+  addMarkButton.type = 'button';
   const removeMarkButton = element('button', 'Remove mark');
   removeMarkButton.type = 'button';
   const markButtons = element('div');
   markButtons.className = 'button-row';
-  markButtons.append(applyMarkButton, removeMarkButton);
+  markButtons.append(applyMarkButton, addMarkButton, removeMarkButton);
   markForm.append(markButtons);
   const markHint = element(
     'p',
-    'Click empty floor to add a mark. Drag a mark to move it, or focus it and use the arrow keys (Shift for larger steps).',
+    'Click empty floor or use Add mark to create a mark. Drag a mark to move it, or focus it and use the arrow keys (Shift for larger steps).',
   );
   markHint.className = 'hint';
   markCard.append(markHeading, markForm, markHint);
@@ -360,15 +362,23 @@ function mount(app: HTMLElement): void {
     dispatch({ type: 'rename-mark', id: markSelect.value, label: markLabelInput.value, name: markNameInput.value });
   });
 
+  addMarkButton.addEventListener('click', () => {
+    const show = currentShow();
+    addMarkAt({ x: Math.round(show.stage.width / 2), y: Math.round(show.stage.depth / 3) });
+  });
+
   removeMarkButton.addEventListener('click', () => {
     if (markSelect.value) dispatch({ type: 'remove-mark', id: markSelect.value });
   });
 
   propForm.addEventListener('submit', (event) => {
     event.preventDefault();
-    if (!propSelect.value) return;
-    const renamed = dispatch({ type: 'rename-prop', id: propSelect.value, name: propNameInput.value });
-    if (renamed) dispatch({ type: 'set-preset', id: propSelect.value, presetMarkId: presetSelect.value });
+    const propId = propSelect.value;
+    const propName = propNameInput.value;
+    const presetMarkId = presetSelect.value;
+    if (!propId) return;
+    const renamed = dispatch({ type: 'rename-prop', id: propId, name: propName });
+    if (renamed) dispatch({ type: 'set-preset', id: propId, presetMarkId });
   });
 
   addPropButton.addEventListener('click', () => {

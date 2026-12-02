@@ -306,12 +306,17 @@ export function bindStageInput(svg: SVGSVGElement, onIntent: (intent: StageInten
     event.preventDefault();
   };
 
-  const finishDrag = (event: PointerEvent): void => {
+  const finishDrag = (event: PointerEvent, activateMark: boolean): void => {
     if (!drag || drag.pointerId !== event.pointerId) return;
+    const finished = drag;
     suppressClick = drag.moved;
     drag = null;
     if (svg.hasPointerCapture(event.pointerId)) svg.releasePointerCapture(event.pointerId);
+    if (activateMark && !finished.moved) onIntent({ type: 'set-on-mark', markId: finished.markId });
   };
+
+  const onPointerUp = (event: PointerEvent): void => finishDrag(event, true);
+  const onPointerCancel = (event: PointerEvent): void => finishDrag(event, false);
 
   const onClick = (event: MouseEvent): void => {
     if (suppressClick) {
@@ -325,7 +330,7 @@ export function bindStageInput(svg: SVGSVGElement, onIntent: (intent: StageInten
       return;
     }
     const markNode = closestData(event.target, 'data-mark-id');
-    if (markNode) {
+    if (markNode && !editable(svg)) {
       const markId = markNode.getAttribute('data-mark-id');
       if (markId) onIntent({ type: 'set-on-mark', markId });
     }
@@ -375,16 +380,16 @@ export function bindStageInput(svg: SVGSVGElement, onIntent: (intent: StageInten
 
   svg.addEventListener('pointerdown', onPointerDown);
   svg.addEventListener('pointermove', onPointerMove);
-  svg.addEventListener('pointerup', finishDrag);
-  svg.addEventListener('pointercancel', finishDrag);
+  svg.addEventListener('pointerup', onPointerUp);
+  svg.addEventListener('pointercancel', onPointerCancel);
   svg.addEventListener('click', onClick);
   svg.addEventListener('keydown', onKeyDown);
 
   return () => {
     svg.removeEventListener('pointerdown', onPointerDown);
     svg.removeEventListener('pointermove', onPointerMove);
-    svg.removeEventListener('pointerup', finishDrag);
-    svg.removeEventListener('pointercancel', finishDrag);
+    svg.removeEventListener('pointerup', onPointerUp);
+    svg.removeEventListener('pointercancel', onPointerCancel);
     svg.removeEventListener('click', onClick);
     svg.removeEventListener('keydown', onKeyDown);
   };
