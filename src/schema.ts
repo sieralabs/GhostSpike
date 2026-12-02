@@ -127,6 +127,84 @@ export type ParseResult =
   | { readonly ok: true; readonly show: Show }
   | { readonly ok: false; readonly errors: readonly SchemaError[] };
 
+type UnknownRecord = Record<string, unknown>;
+type AddError = (path: string, message: string) => void;
+
+interface Entry {
+  readonly path: string;
+  readonly idPath: string;
+  readonly id?: string;
+}
+
+interface PropEntry extends Entry {
+  readonly presetMarkId?: string;
+}
+
+interface MoveEntry extends Entry {
+  readonly roleId?: string;
+  readonly propId?: string;
+  readonly toMarkId?: string;
+}
+
+interface CueEntry extends Entry {
+  readonly moves: readonly MoveEntry[];
+}
+
+const ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+function isRecord(value: unknown): value is UnknownRecord {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function stringValue(value: unknown, path: string, addError: AddError): string | undefined {
+  if (typeof value === 'string') return value;
+  addError(path, 'must be a string');
+  return undefined;
+}
+
+function numberValue(value: unknown, path: string, addError: AddError): number | undefined {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  addError(path, 'must be a finite number');
+  return undefined;
+}
+
+function recordValue(value: unknown, path: string, addError: AddError): UnknownRecord | undefined {
+  if (isRecord(value)) return value;
+  addError(path, 'must be an object');
+  return undefined;
+}
+
+function arrayValue(value: unknown, path: string, addError: AddError): unknown[] | undefined {
+  if (Array.isArray(value)) return value;
+  addError(path, 'must be an array');
+  return undefined;
+}
+
+function idValue(value: unknown, path: string, addError: AddError): string | undefined {
+  const id = stringValue(value, path, addError);
+  if (id !== undefined && !ID_PATTERN.test(id)) {
+    addError(path, `ID ${JSON.stringify(id)} must use lower-case URL-safe letters, digits and hyphens`);
+  }
+  return id;
+}
+
+function validateUniqueIds(entries: readonly Entry[], addError: AddError): void {
+  const seen = new Map<string, string>();
+  for (const entry of entries) {
+    if (entry.id === undefined) continue;
+    const firstPath = seen.get(entry.id);
+    if (firstPath !== undefined) {
+      addError(entry.idPath, `duplicate ID ${JSON.stringify(entry.id)}; first use is at ${firstPath}`);
+    } else {
+      seen.set(entry.id, entry.idPath);
+    }
+  }
+}
+
+function idsIn(entries: readonly Entry[]): ReadonlySet<string> {
+  return new Set(entries.flatMap((entry) => (typeof entry.id === 'string' ? [entry.id] : [])));
+}
+
 /** Parses file text: size limit, JSON syntax, then validateShow. Packet 1 / 8. */
 export function parseShowJson(text: string): ParseResult {
   return notImplemented('parseShowJson', 8);
@@ -134,7 +212,178 @@ export function parseShowJson(text: string): ParseResult {
 
 /** Checks shape, unique IDs and that every reference resolves. Packet 1. */
 export function validateShow(value: unknown): ParseResult {
-  return notImplemented('validateShow', 1);
+  try {
+    const errors: SchemaError[] = [];
+    const addError: AddError = (path, message) => {
+      errors.push({ path, message });
+    };
+
+    if (!isRecord(value)) {
+      return { ok: false, errors: [{ path: '$', message: 'show must be an object' }] };
+    }
+
+    const version = value.schemaVersion;
+    if (typeof version !== 'number' || !Number.isFinite(version)) {
+      addError('schemaVersion', `must be a finite number; supported schema version is ${SCHEMA_VERSION}`);
+    } else if (version !== SCHEMA_VERSION) {
+      addError('schemaVersion', `unsupported schema version ${version}; supported schema version is ${SCHEMA_VERSION}`);
+    }
+    idValue(value.id, 'id', addError);
+    stringValue(value.title, 'title', addError);
+
+    const stage = recordValue(value.stage, 'stage', addError);
+    if (stage) {
+      numberValue(stage.width, 'stage.width', addError);
+      numberValue(stage.depth, 'stage.depth', addError);
+      numberValue(stage.wing, 'stage.wing', addError);
+    }
+
+    const markEntries: Entry[] = [];
+    const marks = arrayValue(value.marks, 'marks', addError);
+    if (marks) {
+      for (let index = 0; index < marks.length; index += 1) {
+        const path = `marks[${index}]`;
+        const mark = recordValue(marks[index], path, addError);
+        if (!mark) continue;
+        const id = idValue(mark.id, `${path}.id`, addError);
+        stringValue(mark.label, `${path}.label`, addError);
+        stringValue(mark.name, `${path}.name`, addError);
+        const position = recordValue(mark.position, `${path}.position`, addError);
+        if (position) {
+          numberValue(position.x, `${path}.position.x`, addError);
+          numberValue(position.y, `${path}.position.y`, addError);
+        }
+        markEntries.push({ path, idPath: `${path}.id`, id });
+      }
+    }
+
+    const propEntries: PropEntry[] = [];
+    const props = arrayValue(value.props, 'props', addError);
+    if (props) {
+      for (let index = 0; index < props.length; index += 1) {
+        const path = `props[${index}]`;
+        const prop = recordValue(props[index], path, addError);
+        if (!prop) continue;
+        const id = idValue(prop.id, `${path}.id`, addError);
+        stringValue(prop.name, `${path}.name`, addError);
+        const presetMarkId = stringValue(prop.presetMarkId, `${path}.presetMarkId`, addError);
+        propEntries.push({ path, idPath: `${path}.id`, id, presetMarkId });
+      }
+    }
+
+    const roleEntries: Entry[] = [];
+    const roles = arrayValue(value.roles, 'roles', addError);
+    if (roles) {
+      for (let index = 0; index < roles.length; index += 1) {
+        const path = `roles[${index}]`;
+        const role = recordValue(roles[index], path, addError);
+        if (!role) continue;
+        const id = idValue(role.id, `${path}.id`, addError);
+        stringValue(role.name, `${path}.name`, addError);
+        roleEntries.push({ path, idPath: `${path}.id`, id });
+      }
+    }
+
+    const cueEntries: CueEntry[] = [];
+    const cues = arrayValue(value.cues, 'cues', addError);
+    if (cues) {
+      for (let cueIndex = 0; cueIndex < cues.length; cueIndex += 1) {
+        const path = `cues[${cueIndex}]`;
+        const cue = recordValue(cues[cueIndex], path, addError);
+        if (!cue) continue;
+        const id = idValue(cue.id, `${path}.id`, addError);
+        stringValue(cue.label, `${path}.label`, addError);
+        stringValue(cue.standby, `${path}.standby`, addError);
+        const moveEntries: MoveEntry[] = [];
+        const moves = arrayValue(cue.moves, `${path}.moves`, addError);
+        if (moves) {
+          for (let moveIndex = 0; moveIndex < moves.length; moveIndex += 1) {
+            const movePath = `${path}.moves[${moveIndex}]`;
+            const move = recordValue(moves[moveIndex], movePath, addError);
+            if (!move) continue;
+            const moveId = idValue(move.id, `${movePath}.id`, addError);
+            const roleId = stringValue(move.roleId, `${movePath}.roleId`, addError);
+            const propId = stringValue(move.propId, `${movePath}.propId`, addError);
+            const toMarkId = stringValue(move.toMarkId, `${movePath}.toMarkId`, addError);
+            if (move.note !== undefined) stringValue(move.note, `${movePath}.note`, addError);
+            moveEntries.push({ path: movePath, idPath: `${movePath}.id`, id: moveId, roleId, propId, toMarkId });
+          }
+        }
+        cueEntries.push({ path, idPath: `${path}.id`, id, moves: moveEntries });
+      }
+    }
+
+    validateUniqueIds(markEntries, addError);
+    validateUniqueIds(propEntries, addError);
+    validateUniqueIds(roleEntries, addError);
+    validateUniqueIds(cueEntries, addError);
+    validateUniqueIds(cueEntries.flatMap((cue) => cue.moves), addError);
+
+    const markIds = idsIn(markEntries);
+    const propIds = idsIn(propEntries);
+    const roleIds = idsIn(roleEntries);
+
+    for (const prop of propEntries) {
+      if (prop.presetMarkId !== undefined && !markIds.has(prop.presetMarkId)) {
+        addError(`${prop.path}.presetMarkId`, `unresolved reference to mark ${JSON.stringify(prop.presetMarkId)}`);
+      }
+    }
+
+    for (const cue of cueEntries) {
+      for (const move of cue.moves) {
+        if (move.roleId !== undefined && !roleIds.has(move.roleId)) {
+          addError(`${move.path}.roleId`, `unresolved reference to role ${JSON.stringify(move.roleId)}`);
+        }
+        if (move.propId !== undefined && !propIds.has(move.propId)) {
+          addError(`${move.path}.propId`, `unresolved reference to prop ${JSON.stringify(move.propId)}`);
+        }
+        if (move.toMarkId !== undefined && !markIds.has(move.toMarkId)) {
+          addError(`${move.path}.toMarkId`, `unresolved reference to mark ${JSON.stringify(move.toMarkId)}`);
+        }
+      }
+    }
+
+    const positions = new Map<string, string>();
+    for (const prop of propEntries) {
+      if (prop.id !== undefined && prop.presetMarkId !== undefined && markIds.has(prop.presetMarkId)) {
+        positions.set(prop.id, prop.presetMarkId);
+      }
+    }
+
+    for (const cue of cueEntries) {
+      const movedProps = new Set<string>();
+      for (const move of cue.moves) {
+        if (move.propId === undefined || move.toMarkId === undefined) continue;
+        if (movedProps.has(move.propId)) {
+          addError(`${move.path}.propId`, `prop ${JSON.stringify(move.propId)} is moved more than once in this cue`);
+        } else {
+          movedProps.add(move.propId);
+        }
+        const current = positions.get(move.propId);
+        if (current !== undefined && current === move.toMarkId) {
+          addError(
+            `${move.path}.toMarkId`,
+            `prop ${JSON.stringify(move.propId)} already stands on mark ${JSON.stringify(move.toMarkId)}`,
+          );
+        }
+      }
+      for (const move of cue.moves) {
+        if (
+          move.propId !== undefined &&
+          move.toMarkId !== undefined &&
+          propIds.has(move.propId) &&
+          markIds.has(move.toMarkId)
+        ) {
+          positions.set(move.propId, move.toMarkId);
+        }
+      }
+    }
+
+    if (errors.length > 0) return { ok: false, errors };
+    return { ok: true, show: value as unknown as Show };
+  } catch {
+    return { ok: false, errors: [{ path: '$', message: 'input could not be validated' }] };
+  }
 }
 
 /** Stable JSON that is easy to diff, with a trailing newline. Packet 8. */
@@ -142,14 +391,32 @@ export function serializeShow(show: Show): string {
   return notImplemented('serializeShow', 8);
 }
 
+function presetPositions(show: Show): Map<PropId, MarkId> {
+  return new Map(show.props.map((prop) => [prop.id, prop.presetMarkId]));
+}
+
+function applyCueMoves(positions: Map<PropId, MarkId>, cue: Cue): void {
+  for (const move of cue.moves) positions.set(move.propId, move.toMarkId);
+}
+
 /** Where every prop stands just before the cue runs. Packet 1. */
 export function positionsBefore(show: Show, cueId: CueId): ReadonlyMap<PropId, MarkId> {
-  return notImplemented('positionsBefore', 1);
+  const positions = presetPositions(show);
+  for (const cue of show.cues) {
+    if (cue.id === cueId) return new Map(positions);
+    applyCueMoves(positions, cue);
+  }
+  throw new Error(`unknown cue ID: ${cueId}`);
 }
 
 /** Where every prop stands once the cue is done, every role's moves applied. Packet 1. */
 export function positionsAfter(show: Show, cueId: CueId): ReadonlyMap<PropId, MarkId> {
-  return notImplemented('positionsAfter', 1);
+  const positions = presetPositions(show);
+  for (const cue of show.cues) {
+    applyCueMoves(positions, cue);
+    if (cue.id === cueId) return new Map(positions);
+  }
+  throw new Error(`unknown cue ID: ${cueId}`);
 }
 
 /**
