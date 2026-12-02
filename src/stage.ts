@@ -40,6 +40,8 @@ export interface StageView {
   readonly selectedPropId: PropId | null;
   /** True in the editor: marks can be added and dragged. */
   readonly editable: boolean;
+  /** Editor-only mark lifetime tokens; position-only redraws keep the same token. */
+  readonly markTokens?: ReadonlyMap<MarkId, string>;
 }
 
 export type StageIntent =
@@ -153,6 +155,8 @@ export function renderStage(svg: SVGSVGElement, view: StageView, mode: DisplayMo
     node.setAttribute('data-y', String(mark.position.y));
     node.setAttribute('data-label', mark.label);
     node.setAttribute('data-name', mark.name);
+    const lifetime = view.markTokens?.get(mark.id);
+    if (lifetime) node.setAttribute('data-lifetime', lifetime);
     node.setAttribute('tabindex', '0');
     node.setAttribute('role', 'button');
     node.setAttribute('aria-label', `Mark ${mark.label}: ${mark.name}`);
@@ -274,12 +278,22 @@ function markNodeById(svg: SVGSVGElement, markId: MarkId): Element | null {
 }
 
 function markFingerprint(node: Element): string {
+  const lifetime = node.getAttribute('data-lifetime');
+  if (lifetime) return `lifetime:${lifetime}`;
   return JSON.stringify([node.getAttribute('data-label'), node.getAttribute('data-name')]);
+}
+
+function capturePointer(svg: SVGSVGElement, pointerId: number): void {
+  try {
+    svg.setPointerCapture(pointerId);
+  } catch {
+    return;
+  }
 }
 
 /** Wires pointer and keyboard on the stage; returns an unbind function. Packets 2 and 7. */
 export function bindStageInput(svg: SVGSVGElement, onIntent: (intent: StageIntent) => void): () => void {
-  let drag: { readonly markId: MarkId; readonly pointerId: number; readonly fingerprint: string; moved: boolean } | null = null;
+  const drags = new Map<number, { readonly markId: MarkId; readonly fingerprint: string; moved: boolean }>();
 
   const onPointerDown = (event: PointerEvent): void => {
     const propNode = closestData(event.target, 'data-prop-id');
@@ -289,8 +303,8 @@ export function bindStageInput(svg: SVGSVGElement, onIntent: (intent: StageInten
     if (markNode && editable(svg)) {
       const markId = markNode.getAttribute('data-mark-id');
       if (!markId) return;
-      drag = { markId, pointerId: event.pointerId, fingerprint: markFingerprint(markNode), moved: false };
-      svg.setPointerCapture(event.pointerId);
+      drags.set(event.pointerId, { markId, fingerprint: markFingerprint(markNode), moved: false });
+      capturePointer(svg, event.pointerId);
       event.preventDefault();
       return;
     }
@@ -307,11 +321,12 @@ export function bindStageInput(svg: SVGSVGElement, onIntent: (intent: StageInten
   };
 
   const onPointerMove = (event: PointerEvent): void => {
-    if (!drag || drag.pointerId !== event.pointerId) return;
+    const drag = drags.get(event.pointerId);
+    if (!drag) return;
     const currentMark = markNodeById(svg, drag.markId);
     if (!currentMark || markFingerprint(currentMark) !== drag.fingerprint) {
+      drags.delete(event.pointerId);
       if (svg.hasPointerCapture(event.pointerId)) svg.releasePointerCapture(event.pointerId);
-      drag = null;
       return;
     }
     const point = svgPoint(svg, event);
@@ -322,11 +337,11 @@ export function bindStageInput(svg: SVGSVGElement, onIntent: (intent: StageInten
   };
 
   const finishDrag = (event: PointerEvent, activateMark: boolean): void => {
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    const finished = drag;
-    drag = null;
+    const drag = drags.get(event.pointerId);
+    if (!drag) return;
+    drags.delete(event.pointerId);
     if (svg.hasPointerCapture(event.pointerId)) svg.releasePointerCapture(event.pointerId);
-    if (activateMark && !finished.moved) onIntent({ type: 'set-on-mark', markId: finished.markId });
+    if (activateMark && !drag.moved) onIntent({ type: 'set-on-mark', markId: drag.markId });
   };
 
   const onPointerUp = (event: PointerEvent): void => finishDrag(event, true);
@@ -389,7 +404,7 @@ export function bindStageInput(svg: SVGSVGElement, onIntent: (intent: StageInten
   };
 
   const onLostPointerCapture = (event: PointerEvent): void => {
-    if (drag && drag.pointerId === event.pointerId) drag = null;
+    drags.delete(event.pointerId);
   };
 
   svg.addEventListener('pointerdown', onPointerDown);
@@ -401,6 +416,7 @@ export function bindStageInput(svg: SVGSVGElement, onIntent: (intent: StageInten
   svg.addEventListener('keydown', onKeyDown);
 
   return () => {
+    drags.clear();
     svg.removeEventListener('pointerdown', onPointerDown);
     svg.removeEventListener('pointermove', onPointerMove);
     svg.removeEventListener('pointerup', onPointerUp);

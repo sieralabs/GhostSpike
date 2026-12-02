@@ -108,6 +108,8 @@ function mount(app: HTMLElement): void {
 
   let editorState: EditorState = fromShow(sampleShow);
   let editError: string | null = null;
+  const markTokens = new Map<string, string>();
+  let nextMarkToken = 1;
   const mode = { bright: false, reducedMotion: false } as const;
 
   const page = element('div');
@@ -262,8 +264,22 @@ function mount(app: HTMLElement): void {
     if (node instanceof SVGElement) node.focus();
   }
 
+  function updateMarkTokens(show: Show): void {
+    const live = new Set(show.marks.map((mark) => mark.id));
+    for (const id of [...markTokens.keys()]) {
+      if (!live.has(id)) markTokens.delete(id);
+    }
+    for (const mark of show.marks) {
+      if (!markTokens.has(mark.id)) {
+        markTokens.set(mark.id, `mark-lifetime-${nextMarkToken}`);
+        nextMarkToken += 1;
+      }
+    }
+  }
+
   function update(): void {
     const show = currentShow();
+    updateMarkTokens(show);
     const markId = selectedMarkId(show);
     const propId = selectedPropId(show);
     const mark = show.marks.find((item) => item.id === markId);
@@ -302,6 +318,7 @@ function mount(app: HTMLElement): void {
         ghosts: [],
         selectedPropId: editorState.selection.kind === 'prop' ? editorState.selection.id : null,
         editable: true,
+        markTokens,
       },
       mode,
     );
