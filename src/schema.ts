@@ -363,7 +363,7 @@ export function validateShow(value: unknown): ParseResult {
 
     const positions = new Map<string, string>();
     for (const prop of propEntries) {
-      if (prop.id !== undefined && prop.presetMarkId !== undefined && markIds.has(prop.presetMarkId)) {
+      if (prop.id !== undefined && prop.presetMarkId !== undefined) {
         positions.set(prop.id, prop.presetMarkId);
       }
     }
@@ -386,12 +386,7 @@ export function validateShow(value: unknown): ParseResult {
         }
       }
       for (const move of cue.moves) {
-        if (
-          move.propId !== undefined &&
-          move.toMarkId !== undefined &&
-          propIds.has(move.propId) &&
-          markIds.has(move.toMarkId)
-        ) {
+        if (move.propId !== undefined && move.toMarkId !== undefined) {
           positions.set(move.propId, move.toMarkId);
         }
       }

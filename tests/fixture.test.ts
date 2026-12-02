@@ -181,4 +181,12 @@ describe('validateShow broken copies', () => {
     broken.schemaVersion = SCHEMA_VERSION + 1;
     expectRefusedAt(broken, 'schemaVersion', /supported schema version is 1/);
   });
+
+  it('reports independent errors together', () => {
+    const broken = copySample();
+    broken.props[0].presetMarkId = 'missing-table';
+    broken.cues[0].moves[0].toMarkId = 'missing-table';
+    expectRefusedAt(broken, 'props[0].presetMarkId');
+    expectRefusedAt(broken, 'cues[0].moves[0].toMarkId');
+  });
 });
