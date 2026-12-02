@@ -110,6 +110,9 @@ function mount(app: HTMLElement): void {
   let editError: string | null = null;
   const markTokens = new Map<string, string>();
   let nextMarkToken = 1;
+  const dirtyControls = new Set<Element>();
+  let lastMarkControlId = '';
+  let lastPropControlId = '';
   const mode = { bright: false, reducedMotion: false } as const;
 
   const page = element('div');
@@ -208,7 +211,8 @@ function mount(app: HTMLElement): void {
   }
 
   function renderError(): void {
-    renderError();
+    error.hidden = editError === null;
+    error.textContent = editError ?? '';
   }
 
   function dispatch(edit: Edit): boolean {
@@ -290,14 +294,25 @@ function mount(app: HTMLElement): void {
     const mark = show.marks.find((item) => item.id === markId);
     const prop = show.props.find((item) => item.id === propId);
 
+    if (markId !== lastMarkControlId) {
+      dirtyControls.delete(markLabelInput);
+      dirtyControls.delete(markNameInput);
+      lastMarkControlId = markId;
+    }
+    if (propId !== lastPropControlId) {
+      dirtyControls.delete(propNameInput);
+      dirtyControls.delete(presetSelect);
+      lastPropControlId = propId;
+    }
+
     rebuildMarkOptions(show, markId);
     rebuildPropOptions(show, propId);
 
-    setInputValue(titleInput, show.title);
-    setInputValue(markLabelInput, mark?.label ?? '');
-    setInputValue(markNameInput, mark?.name ?? '');
-    setInputValue(propNameInput, prop?.name ?? '');
-    if (prop) presetSelect.value = prop.presetMarkId;
+    if (!dirtyControls.has(titleInput)) setInputValue(titleInput, show.title);
+    if (!dirtyControls.has(markLabelInput)) setInputValue(markLabelInput, mark?.label ?? '');
+    if (!dirtyControls.has(markNameInput)) setInputValue(markNameInput, mark?.name ?? '');
+    if (!dirtyControls.has(propNameInput)) setInputValue(propNameInput, prop?.name ?? '');
+    if (prop && !dirtyControls.has(presetSelect)) presetSelect.value = prop.presetMarkId;
 
     applyMarkButton.disabled = !mark;
     removeMarkButton.disabled = !mark;
@@ -365,22 +380,34 @@ function mount(app: HTMLElement): void {
     }
   }
 
+  for (const input of [titleInput, markLabelInput, markNameInput, propNameInput]) {
+    input.addEventListener('input', () => dirtyControls.add(input));
+  }
+  presetSelect.addEventListener('change', () => dirtyControls.add(presetSelect));
+
   titleForm.addEventListener('submit', (event) => {
     event.preventDefault();
+    dirtyControls.delete(titleInput);
     dispatch({ type: 'set-title', title: titleInput.value });
   });
 
   markSelect.addEventListener('change', () => {
+    dirtyControls.delete(markLabelInput);
+    dirtyControls.delete(markNameInput);
     if (markSelect.value) dispatch({ type: 'select', selection: { kind: 'mark', id: markSelect.value } });
   });
 
   propSelect.addEventListener('change', () => {
+    dirtyControls.delete(propNameInput);
+    dirtyControls.delete(presetSelect);
     if (propSelect.value) dispatch({ type: 'select', selection: { kind: 'prop', id: propSelect.value } });
   });
 
   markForm.addEventListener('submit', (event) => {
     event.preventDefault();
     if (!markSelect.value) return;
+    dirtyControls.delete(markLabelInput);
+    dirtyControls.delete(markNameInput);
     dispatch({ type: 'rename-mark', id: markSelect.value, label: markLabelInput.value, name: markNameInput.value });
   });
 
@@ -399,6 +426,8 @@ function mount(app: HTMLElement): void {
     const propName = propNameInput.value;
     const presetMarkId = presetSelect.value;
     if (!propId) return;
+    dirtyControls.delete(propNameInput);
+    dirtyControls.delete(presetSelect);
     const renamed = dispatch({ type: 'rename-prop', id: propId, name: propName });
     if (renamed) dispatch({ type: 'set-preset', id: propId, presetMarkId });
   });
