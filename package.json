@@ -1,0 +1,28 @@
+{
+  "name": "ghostspike",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A substitute stagehand's playable rehearsal: blackout hides the answers, ghosts show where a misplaced prop belonged.",
+  "license": "MIT",
+  "repository": "github:sieralabs/GhostSpike",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check": "node scripts/check.ts",
+    "guard": "node scripts/guard.ts --manual"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "typescript": "7.0.2",
+    "vite": "8.4.1",
+    "vitest": "5.1.2"
+  }
+}

@@ -2,3 +2,10 @@ RUNBOOK.md
 github-token
 git-credential.sh
 .env
+
+# Build and tool output
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+.DS_Store

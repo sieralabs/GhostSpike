@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "id": "wren-halt",
+  "title": "The Keeper of Wren Halt",
+  "stage": { "width": 1200, "depth": 700, "wing": 150 },
+  "marks": [
+    { "id": "a", "label": "A", "name": "Up right", "position": { "x": 330, "y": 190 } },
+    { "id": "b", "label": "B", "name": "Up centre", "position": { "x": 600, "y": 190 } },
+    { "id": "c", "label": "C", "name": "Down right", "position": { "x": 330, "y": 540 } },
+    { "id": "d", "label": "D", "name": "Down left", "position": { "x": 870, "y": 540 } },
+    { "id": "e", "label": "E", "name": "Up left", "position": { "x": 870, "y": 190 } },
+    { "id": "f", "label": "F", "name": "Centre", "position": { "x": 600, "y": 380 } },
+    { "id": "g", "label": "G", "name": "Down centre", "position": { "x": 600, "y": 600 } },
+    { "id": "pt-sr", "label": "PT-SR", "name": "Prop table, stage right (offstage)", "position": { "x": 75, "y": 365 } },
+    { "id": "pt-sl", "label": "PT-SL", "name": "Prop table, stage left (offstage)", "position": { "x": 1125, "y": 365 } }
+  ],
+  "props": [
+    { "id": "suitcase", "name": "Brown suitcase", "presetMarkId": "pt-sl" },
+    { "id": "umbrella", "name": "Black umbrella", "presetMarkId": "pt-sr" },
+    { "id": "lantern", "name": "Signal lantern", "presetMarkId": "e" },
+    { "id": "birdcage", "name": "Empty birdcage", "presetMarkId": "a" },
+    { "id": "stool", "name": "Ticket stool", "presetMarkId": "f" }
+  ],
+  "roles": [
+    { "id": "deck-left", "name": "Deck Left" },
+    { "id": "deck-right", "name": "Deck Right" }
+  ],
+  "cues": [
+    {
+      "id": "shift-1",
+      "label": "Shift 1: ticket office to platform",
+      "standby": "Lights fade out when the clerk closes the ledger.",
+      "moves": [
+        { "id": "s1-suitcase", "roleId": "deck-left", "propId": "suitcase", "toMarkId": "d", "note": "The traveller sits on it in the next scene; latches face upstage." },
+        { "id": "s1-umbrella", "roleId": "deck-right", "propId": "umbrella", "toMarkId": "c", "note": "Handle hooked toward the audience so the keeper can grab it." }
+      ]
+    },
+    {
+      "id": "shift-2",
+      "label": "Shift 2: platform to waiting room",
+      "standby": "Blackout as the traveller exits up left.",
+      "moves": [
+        { "id": "s2-lantern", "roleId": "deck-left", "propId": "lantern", "toMarkId": "b", "note": "It is the only light in the waiting-room scene." },
+        { "id": "s2-birdcage", "roleId": "deck-right", "propId": "birdcage", "toMarkId": "pt-sr", "note": "Strike it: it must not be seen again." },
+        { "id": "s2-stool", "roleId": "deck-right", "propId": "stool", "toMarkId": "a", "note": "The keeper sits here for the whole scene." }
+      ]
+    },
+    {
+      "id": "shift-3",
+      "label": "Shift 3: waiting room to empty halt",
+      "standby": "Blackout when the keeper blows out the lantern.",
+      "moves": [
+        { "id": "s3-suitcase", "roleId": "deck-left", "propId": "suitcase", "toMarkId": "e", "note": "It waits by the door for the final exit." },
+        { "id": "s3-umbrella", "roleId": "deck-right", "propId": "umbrella", "toMarkId": "f", "note": "Set it open, centre stage, for the last image." }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "GhostSpike commit guard",
+      "trigger": "PreToolUse",
+      "description": "Before any shell command that runs git commit or git push: blocks it (exit 2) if RUNBOOK.md, a token, a key or .env is tracked, if content or the message contains a credential or an AI agent or model name, if the identity is not 0xcuy or signing is off, or if the typecheck or tests fail. Other commands pass untouched.",
+      "matcher": "^(execute_bash|execute_pwsh|run_command|shell)$",
+      "action": {
+        "type": "command",
+        "command": "node scripts/guard.ts --hook",
+        "timeout": 180
+      }
+    }
+  ]
+}

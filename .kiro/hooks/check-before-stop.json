@@ -1,0 +1,15 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "GhostSpike check before stop",
+      "trigger": "Stop",
+      "description": "When the agent ends its turn with uncommitted changes, runs the typecheck and unit tests; a failure (exit 1) keeps the agent working with the failing output as the reason. Does nothing on a clean working tree.",
+      "action": {
+        "type": "command",
+        "command": "node scripts/check.ts --hook=stop",
+        "timeout": 120
+      }
+    }
+  ]
+}
