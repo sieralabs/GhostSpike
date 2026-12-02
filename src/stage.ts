@@ -54,14 +54,14 @@ export type StageIntent =
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 const PROP_OFFSETS: readonly Point[] = [
   { x: 0, y: 0 },
-  { x: 16, y: 0 },
-  { x: -16, y: 0 },
-  { x: 0, y: 16 },
-  { x: 0, y: -16 },
-  { x: 14, y: 14 },
-  { x: -14, y: 14 },
-  { x: 14, y: -14 },
-  { x: -14, y: -14 },
+  { x: 44, y: 0 },
+  { x: -44, y: 0 },
+  { x: 0, y: 44 },
+  { x: 0, y: -44 },
+  { x: 44, y: 44 },
+  { x: -44, y: 44 },
+  { x: 44, y: -44 },
+  { x: -44, y: -44 },
 ];
 
 function svgElement<K extends keyof SVGElementTagNameMap>(tag: K): SVGElementTagNameMap[K] {
@@ -443,6 +443,7 @@ export function bindStageInput(svg: SVGSVGElement, onIntent: (intent: StageInten
   svg.addEventListener('keydown', onKeyDown);
 
   return () => {
+    for (const pointerId of drags.keys()) releasePointer(svg, pointerId);
     drags.clear();
     svg.removeEventListener('pointerdown', onPointerDown);
     window.removeEventListener('pointermove', onPointerMove);

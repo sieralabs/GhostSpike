@@ -207,15 +207,20 @@ function mount(app: HTMLElement): void {
     return toShow(editorState);
   }
 
+  function renderError(): void {
+    renderError();
+  }
+
   function dispatch(edit: Edit): boolean {
     const result = applyEdit(editorState, edit);
     if (result.ok) {
       editorState = result.state;
       editError = null;
+      update();
     } else {
       editError = result.reason;
+      renderError();
     }
-    update();
     return result.ok;
   }
 
