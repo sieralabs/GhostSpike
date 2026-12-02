@@ -49,14 +49,345 @@ export type StageIntent =
   | { readonly type: 'move-mark'; readonly markId: MarkId; readonly position: Point }
   | { readonly type: 'add-mark'; readonly position: Point };
 
+const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
+const PROP_OFFSETS: readonly Point[] = [
+  { x: 0, y: 0 },
+  { x: 16, y: 0 },
+  { x: -16, y: 0 },
+  { x: 0, y: 16 },
+  { x: 0, y: -16 },
+  { x: 14, y: 14 },
+  { x: -14, y: 14 },
+  { x: 14, y: -14 },
+  { x: -14, y: -14 },
+];
+
+function svgElement<K extends keyof SVGElementTagNameMap>(tag: K): SVGElementTagNameMap[K] {
+  return document.createElementNS(SVG_NAMESPACE, tag) as SVGElementTagNameMap[K];
+}
+
+function setText(node: SVGTextElement, text: string, x: number, y: number): SVGTextElement {
+  node.setAttribute('x', String(x));
+  node.setAttribute('y', String(y));
+  node.textContent = text;
+  return node;
+}
+
+function addPlanLabel(parent: SVGGElement, text: string, x: number, y: number, fill: string, size = 16): void {
+  const label = setText(svgElement('text'), text, x, y);
+  label.setAttribute('fill', fill);
+  label.setAttribute('font-size', String(size));
+  label.setAttribute('text-anchor', 'middle');
+  label.setAttribute('pointer-events', 'none');
+  parent.append(label);
+}
+
+function propOffset(index: number): Point {
+  const base = PROP_OFFSETS[index % PROP_OFFSETS.length] ?? { x: 0, y: 0 };
+  const ring = Math.floor(index / PROP_OFFSETS.length);
+  const scale = ring + 1;
+  return { x: base.x * scale, y: base.y * scale };
+}
+
+function pointTransform(x: number, y: number): string {
+  return `translate(${x} ${y})`;
+}
+
 /** Packet 2 (marks and props), packet 6 (ghosts and trails), packet 7 (modes). */
 export function renderStage(svg: SVGSVGElement, view: StageView, mode: DisplayMode): void {
-  notImplemented('renderStage', 2);
+  const { show } = view;
+  const { width, depth, wing } = show.stage;
+  const blackout = view.lights === 'blackout';
+  const floorFill = blackout ? (mode.bright ? '#f4f0df' : '#060910') : '#1f2933';
+  const wingFill = blackout ? (mode.bright ? '#ddd6bd' : '#101521') : '#151d26';
+  const line = blackout ? (mode.bright ? '#1f2933' : '#d8e2ef') : '#7d8fa3';
+  const markFill = blackout ? (mode.bright ? '#111827' : '#f8fafc') : '#dbe7f3';
+  const targetStroke = '#facc15';
+  const propFill = '#c084fc';
+  const propStroke = view.selectedPropId ? '#f8fafc' : '#312e81';
+
+  svg.replaceChildren();
+  svg.setAttribute('viewBox', `0 0 ${width} ${depth}`);
+  svg.setAttribute('role', 'group');
+  svg.setAttribute('aria-label', `Ground plan for ${show.title}`);
+  svg.setAttribute('data-editable', String(view.editable));
+
+  const root = svgElement('g');
+  svg.append(root);
+
+  const floor = svgElement('rect');
+  floor.setAttribute('x', '0');
+  floor.setAttribute('y', '0');
+  floor.setAttribute('width', String(width));
+  floor.setAttribute('height', String(depth));
+  floor.setAttribute('fill', wingFill);
+  floor.setAttribute('data-stage-background', 'true');
+  root.append(floor);
+
+  const playingArea = svgElement('rect');
+  playingArea.setAttribute('x', String(wing));
+  playingArea.setAttribute('y', '0');
+  playingArea.setAttribute('width', String(Math.max(0, width - wing * 2)));
+  playingArea.setAttribute('height', String(depth));
+  playingArea.setAttribute('fill', floorFill);
+  playingArea.setAttribute('stroke', line);
+  playingArea.setAttribute('stroke-width', '2');
+  playingArea.setAttribute('data-stage-background', 'true');
+  root.append(playingArea);
+
+  addPlanLabel(root, 'STAGE RIGHT', wing / 2, 32, line, 14);
+  addPlanLabel(root, 'STAGE LEFT', width - wing / 2, 32, line, 14);
+  addPlanLabel(root, 'UPSTAGE', width / 2, 26, line, 13);
+  addPlanLabel(root, 'DOWNSTAGE — AUDIENCE', width / 2, depth - 12, line, 13);
+
+  const targetMarkIds = new Set(view.lights === 'up' ? view.revealedTargets.map((target) => target.markId) : []);
+  const marksLayer = svgElement('g');
+  marksLayer.setAttribute('data-layer', 'marks');
+  root.append(marksLayer);
+
+  for (const mark of show.marks) {
+    const node = svgElement('g');
+    node.setAttribute('transform', pointTransform(mark.position.x, mark.position.y));
+    node.setAttribute('data-mark-id', mark.id);
+    node.setAttribute('data-x', String(mark.position.x));
+    node.setAttribute('data-y', String(mark.position.y));
+    node.setAttribute('tabindex', '0');
+    node.setAttribute('role', 'button');
+    node.setAttribute('aria-label', `Mark ${mark.label}: ${mark.name}`);
+
+    const hitArea = svgElement('circle');
+    hitArea.setAttribute('r', '22');
+    hitArea.setAttribute('fill', 'none');
+    hitArea.setAttribute('pointer-events', 'all');
+    node.append(hitArea);
+
+    if (targetMarkIds.has(mark.id)) {
+      const target = svgElement('circle');
+      target.setAttribute('r', '24');
+      target.setAttribute('fill', 'none');
+      target.setAttribute('stroke', targetStroke);
+      target.setAttribute('stroke-width', '5');
+      target.setAttribute('opacity', '0.9');
+      node.append(target);
+    }
+
+    const horizontal = svgElement('line');
+    horizontal.setAttribute('x1', '-10');
+    horizontal.setAttribute('y1', '0');
+    horizontal.setAttribute('x2', '10');
+    horizontal.setAttribute('y2', '0');
+    horizontal.setAttribute('stroke', markFill);
+    horizontal.setAttribute('stroke-width', '4');
+    horizontal.setAttribute('stroke-linecap', 'round');
+    node.append(horizontal);
+
+    const vertical = svgElement('line');
+    vertical.setAttribute('x1', '0');
+    vertical.setAttribute('y1', '-10');
+    vertical.setAttribute('x2', '0');
+    vertical.setAttribute('y2', '10');
+    vertical.setAttribute('stroke', markFill);
+    vertical.setAttribute('stroke-width', '4');
+    vertical.setAttribute('stroke-linecap', 'round');
+    node.append(vertical);
+
+    const label = setText(svgElement('text'), mark.label, 0, 37);
+    label.setAttribute('fill', markFill);
+    label.setAttribute('font-size', '15');
+    label.setAttribute('font-weight', '700');
+    label.setAttribute('text-anchor', 'middle');
+    label.setAttribute('pointer-events', 'none');
+    node.append(label);
+    marksLayer.append(node);
+  }
+
+  const positions = new Map(view.positions.map((placement) => [placement.propId, placement.markId]));
+  const marksById = new Map(show.marks.map((mark) => [mark.id, mark]));
+  const propsLayer = svgElement('g');
+  propsLayer.setAttribute('data-layer', 'props');
+  root.append(propsLayer);
+
+  const drawnPerMark = new Map<MarkId, number>();
+  for (const prop of show.props) {
+    const markId = positions.get(prop.id) ?? prop.presetMarkId;
+    const mark = marksById.get(markId);
+    if (!mark) continue;
+    const index = drawnPerMark.get(markId) ?? 0;
+    drawnPerMark.set(markId, index + 1);
+    const offset = propOffset(index);
+
+    const node = svgElement('g');
+    node.setAttribute('transform', pointTransform(mark.position.x + offset.x, mark.position.y + offset.y));
+    node.setAttribute('data-prop-id', prop.id);
+    node.setAttribute('tabindex', '0');
+    node.setAttribute('role', 'button');
+    node.setAttribute('aria-label', `Prop: ${prop.name}`);
+
+    const hitArea = svgElement('circle');
+    hitArea.setAttribute('r', '20');
+    hitArea.setAttribute('fill', 'none');
+    hitArea.setAttribute('pointer-events', 'all');
+    node.append(hitArea);
+
+    const body = svgElement('circle');
+    body.setAttribute('r', view.selectedPropId === prop.id ? '12' : '10');
+    body.setAttribute('fill', propFill);
+    body.setAttribute('stroke', view.selectedPropId === prop.id ? '#f8fafc' : propStroke);
+    body.setAttribute('stroke-width', view.selectedPropId === prop.id ? '4' : '2');
+    node.append(body);
+
+    const label = setText(svgElement('text'), prop.name, 0, 31);
+    label.setAttribute('fill', markFill);
+    label.setAttribute('font-size', '11');
+    label.setAttribute('text-anchor', 'middle');
+    label.setAttribute('pointer-events', 'none');
+    node.append(label);
+    propsLayer.append(node);
+  }
+}
+
+function svgPoint(svg: SVGSVGElement, event: PointerEvent): Point | null {
+  const matrix = svg.getScreenCTM();
+  if (!matrix) return null;
+  const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
+  return { x: point.x, y: point.y };
+}
+
+function closestData(target: EventTarget | null, attribute: string): Element | null {
+  if (!(target instanceof Element)) return null;
+  return target.closest(`[${attribute}]`);
+}
+
+function editable(svg: SVGSVGElement): boolean {
+  return svg.getAttribute('data-editable') === 'true';
+}
+
+function numericAttribute(node: Element, name: string): number | null {
+  const value = Number(node.getAttribute(name));
+  return Number.isFinite(value) ? value : null;
 }
 
 /** Wires pointer and keyboard on the stage; returns an unbind function. Packets 2 and 7. */
 export function bindStageInput(svg: SVGSVGElement, onIntent: (intent: StageIntent) => void): () => void {
-  return notImplemented('bindStageInput', 2);
+  let drag: { readonly markId: MarkId; readonly pointerId: number; moved: boolean } | null = null;
+  let suppressClick = false;
+
+  const onPointerDown = (event: PointerEvent): void => {
+    const propNode = closestData(event.target, 'data-prop-id');
+    if (propNode) return;
+
+    const markNode = closestData(event.target, 'data-mark-id');
+    if (markNode && editable(svg)) {
+      const markId = markNode.getAttribute('data-mark-id');
+      if (!markId) return;
+      drag = { markId, pointerId: event.pointerId, moved: false };
+      svg.setPointerCapture(event.pointerId);
+      event.preventDefault();
+      return;
+    }
+
+    const background =
+      event.target === svg ||
+      (event.target instanceof Element && event.target.hasAttribute('data-stage-background'));
+    if (background && editable(svg)) {
+      const point = svgPoint(svg, event);
+      if (!point) return;
+      onIntent({ type: 'add-mark', position: point });
+      event.preventDefault();
+    }
+  };
+
+  const onPointerMove = (event: PointerEvent): void => {
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const point = svgPoint(svg, event);
+    if (!point) return;
+    drag.moved = true;
+    onIntent({ type: 'move-mark', markId: drag.markId, position: point });
+    event.preventDefault();
+  };
+
+  const finishDrag = (event: PointerEvent): void => {
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    suppressClick = drag.moved;
+    drag = null;
+    if (svg.hasPointerCapture(event.pointerId)) svg.releasePointerCapture(event.pointerId);
+  };
+
+  const onClick = (event: MouseEvent): void => {
+    if (suppressClick) {
+      suppressClick = false;
+      return;
+    }
+    const propNode = closestData(event.target, 'data-prop-id');
+    if (propNode) {
+      const propId = propNode.getAttribute('data-prop-id');
+      if (propId) onIntent({ type: 'pick-prop', propId });
+      return;
+    }
+    const markNode = closestData(event.target, 'data-mark-id');
+    if (markNode) {
+      const markId = markNode.getAttribute('data-mark-id');
+      if (markId) onIntent({ type: 'set-on-mark', markId });
+    }
+  };
+
+  const onKeyDown = (event: KeyboardEvent): void => {
+    const propNode = closestData(event.target, 'data-prop-id');
+    const markNode = closestData(event.target, 'data-mark-id');
+
+    if ((event.key === 'Enter' || event.key === ' ') && propNode) {
+      const propId = propNode.getAttribute('data-prop-id');
+      if (propId) onIntent({ type: 'pick-prop', propId });
+      event.preventDefault();
+      return;
+    }
+
+    if (!markNode) return;
+    const markId = markNode.getAttribute('data-mark-id');
+    if (!markId) return;
+
+    if (event.key === 'Enter' || event.key === ' ') {
+      onIntent({ type: 'set-on-mark', markId });
+      event.preventDefault();
+      return;
+    }
+
+    if (!editable(svg)) return;
+    const arrows: Record<string, Point> = {
+      ArrowLeft: { x: -1, y: 0 },
+      ArrowRight: { x: 1, y: 0 },
+      ArrowUp: { x: 0, y: -1 },
+      ArrowDown: { x: 0, y: 1 },
+    };
+    const delta = arrows[event.key];
+    if (!delta) return;
+    const x = numericAttribute(markNode, 'data-x');
+    const y = numericAttribute(markNode, 'data-y');
+    if (x === null || y === null) return;
+    const scale = event.shiftKey ? 10 : 1;
+    onIntent({
+      type: 'move-mark',
+      markId,
+      position: { x: x + delta.x * scale, y: y + delta.y * scale },
+    });
+    event.preventDefault();
+  };
+
+  svg.addEventListener('pointerdown', onPointerDown);
+  svg.addEventListener('pointermove', onPointerMove);
+  svg.addEventListener('pointerup', finishDrag);
+  svg.addEventListener('pointercancel', finishDrag);
+  svg.addEventListener('click', onClick);
+  svg.addEventListener('keydown', onKeyDown);
+
+  return () => {
+    svg.removeEventListener('pointerdown', onPointerDown);
+    svg.removeEventListener('pointermove', onPointerMove);
+    svg.removeEventListener('pointerup', finishDrag);
+    svg.removeEventListener('pointercancel', finishDrag);
+    svg.removeEventListener('click', onClick);
+    svg.removeEventListener('keydown', onKeyDown);
+  };
 }
 
 /** Keyboard shortcut mapping, e.g. the key "D" sets the picked prop on mark D. Packet 7. */
