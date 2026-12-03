@@ -21,6 +21,7 @@ import type { MarkId, Move, MoveId, Point, PropId, Show } from './schema';
 
 const sampleShow: Show = sample;
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
+const REMOVED_DRAFT_VALUE = '__ghostspike_removed_draft__';
 
 function element<K extends keyof HTMLElementTagNameMap>(tag: K, text = ''): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
@@ -89,15 +90,22 @@ function restoreDraftSelectValue(
   fallbackValue: string,
   removedLabel: string,
 ): void {
-  if (dirty && pendingValue) {
-    if (!pendingExists) {
-      const missing = option(pendingValue, `Removed ${removedLabel} — choose a replacement`);
+  if (dirty) {
+    const invalidated =
+      select.dataset.removedDraft === 'true' || pendingValue === REMOVED_DRAFT_VALUE || !pendingValue || !pendingExists;
+    if (invalidated) {
+      select.dataset.removedDraft = 'true';
+      const missing = option(REMOVED_DRAFT_VALUE, `Removed ${removedLabel} — choose a replacement`);
       missing.disabled = true;
       select.append(missing);
+      select.value = REMOVED_DRAFT_VALUE;
+      return;
     }
+    select.removeAttribute('data-removed-draft');
     select.value = pendingValue;
     return;
   }
+  select.removeAttribute('data-removed-draft');
   if (fallbackValue) select.value = fallbackValue;
 }
 
@@ -520,6 +528,14 @@ function mount(app: HTMLElement): void {
     }
   }
 
+  function clearNewMoveDraft(): void {
+    for (const select of [newMoveRoleSelect, newMovePropSelect, newMoveTargetSelect]) {
+      dirtyControls.delete(select);
+      select.removeAttribute('data-removed-draft');
+    }
+    newMoveNoteInput.value = '';
+  }
+
   function update(): void {
     const show = currentShow();
     updateMarkTokens(show);
@@ -552,6 +568,7 @@ function mount(app: HTMLElement): void {
     if (cueId !== lastCueControlId) {
       dirtyControls.delete(cueLabelInput);
       dirtyControls.delete(cueStandbyInput);
+      clearNewMoveDraft();
       lastCueControlId = cueId;
     }
     if (moveId !== lastMoveControlId) {
@@ -585,9 +602,16 @@ function mount(app: HTMLElement): void {
     if (prop && dirtyControls.has(presetSelect)) {
       presetSelect.value = pendingPreset && show.marks.some((item) => item.id === pendingPreset) ? pendingPreset : prop.presetMarkId;
     }
-    if (move) moveTargetSelect.value = move.toMarkId;
-    if (move && dirtyControls.has(moveTargetSelect)) {
-      moveTargetSelect.value = pendingMoveTarget && show.marks.some((item) => item.id === pendingMoveTarget) ? pendingMoveTarget : move.toMarkId;
+    if (move) {
+      moveTargetSelect.value = move.toMarkId;
+      restoreDraftSelectValue(
+        moveTargetSelect,
+        dirtyControls.has(moveTargetSelect),
+        pendingMoveTarget,
+        Boolean(pendingMoveTarget && show.marks.some((item) => item.id === pendingMoveTarget)),
+        move.toMarkId,
+        'mark',
+      );
     }
 
     restoreDraftSelectValue(
@@ -704,7 +728,10 @@ function mount(app: HTMLElement): void {
     input.addEventListener('input', () => dirtyControls.add(input));
   }
   for (const select of [presetSelect, moveTargetSelect, newMoveRoleSelect, newMovePropSelect, newMoveTargetSelect]) {
-    select.addEventListener('change', () => dirtyControls.add(select));
+    select.addEventListener('change', () => {
+      dirtyControls.add(select);
+      select.removeAttribute('data-removed-draft');
+    });
   }
 
   titleForm.addEventListener('submit', (event) => {
@@ -894,7 +921,7 @@ function mount(app: HTMLElement): void {
       ...(note === '' ? {} : { note }),
     };
     if (dispatch({ type: 'add-move', cueId, move })) {
-      newMoveNoteInput.value = '';
+      clearNewMoveDraft();
       dispatch({ type: 'select', selection: { kind: 'move', id } });
     }
   });
