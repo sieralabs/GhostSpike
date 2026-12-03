@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import sample from '../fixtures/wren-halt.show.json';
 import type { Edit } from '../src/editor';
-import { submitMoveEdit, submitPropEdit } from '../src/main';
+import { startRehearsal, step } from '../src/rehearsal';
+import { ghostsFor, missedMoveIds, scoreAttempt } from '../src/score';
+import type { Show } from '../src/schema';
+import { lightsUpStatusText, previewStatusText, submitMoveEdit, submitPropEdit } from '../src/main';
 
 function harness(dispatchResult: (edit: Edit) => boolean) {
   const edits: Edit[] = [];
@@ -142,5 +146,44 @@ describe('prop editor form submission', () => {
     ]);
     expect(dirtyControls.has(nameControl)).toBe(false);
     expect(dirtyControls.has(presetControl)).toBe(true);
+  });
+});
+
+describe('lights-up banner', () => {
+  it('reports no misses when nothing is corrected', () => {
+    expect(lightsUpStatusText('Shift 1', 0, 0)).toBe('Lights up: Shift 1; 0 moves missed.');
+  });
+
+  it('counts the missed moves when they match the corrections', () => {
+    expect(lightsUpStatusText('Shift 1', 1, 1)).toBe('Lights up: Shift 1; 1 move missed.');
+  });
+
+  it('never reports fewer misses than the corrections shown', () => {
+    expect(lightsUpStatusText('Shift 1', 0, 1)).toBe('Lights up: Shift 1; 1 move missed.');
+    expect(lightsUpStatusText('Shift 1', 1, 3)).toBe('Lights up: Shift 1; 3 moves missed.');
+  });
+
+  it('agrees with the ghost shown when a prop outside the cue is moved', () => {
+    const show: Show = sample;
+    let state = step(startRehearsal(show), { type: 'choose-track', roleId: 'deck-left' });
+    while (state.phase === 'preview') state = step(state, { type: 'preview-next' });
+    state = step(state, { type: 'place', propId: 'suitcase', markId: 'd' });
+    state = step(state, { type: 'place', propId: 'lantern', markId: 'b' });
+    if (state.phase !== 'blackout') throw new Error('expected blackout');
+    const result = scoreAttempt(show, state.attempt);
+    const ghosts = ghostsFor(show, result);
+    expect(missedMoveIds(result)).toEqual([]);
+    expect(ghosts).toHaveLength(1);
+    expect(lightsUpStatusText('Shift 1', missedMoveIds(result).length, ghosts.length)).toBe('Lights up: Shift 1; 1 move missed.');
+  });
+});
+
+describe('preview banner', () => {
+  it('numbers the moves of the first cue', () => {
+    expect(previewStatusText(0, 1)).toBe('Previewing the first cue: move 1 of 1.');
+  });
+
+  it('does not report move 1 of 0 when the first cue has no move for the track', () => {
+    expect(previewStatusText(0, 0)).toBe('Nothing to preview for this track in the first cue. Preview next starts the blackout.');
   });
 });
