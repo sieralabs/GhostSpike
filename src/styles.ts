@@ -13,7 +13,8 @@
  *   space. The stage sits alone in the middle column of a symmetric grid, so
  *   its centre is the page centre; the control panel takes the right column.
  *   Below 1100px everything stacks. The stage is sized to fit the viewport
- *   under the header (--chrome) and nothing is sticky except the header, so
+ *   under the header (--chrome), never narrower than 20rem so short windows
+ *   scroll instead of losing the stage. Nothing is sticky except the header, so
  *   the stage scrolls with the page. The scrollbar gutter is reserved on both
  *   edges so the centre never jumps and stays the window centre.
  * - Pure data: no DOM access and no imports. main.ts adds it to the page.
@@ -130,7 +131,7 @@ export const APP_STYLES = `
   }
   .stage-column {
     --stage-ratio: 1.65;
-    --stage-width: min(100%, calc((100vh - var(--chrome)) * var(--stage-ratio)));
+    --stage-width: min(100%, max(20rem, calc((100vh - var(--chrome)) * var(--stage-ratio))));
     grid-column: 2;
     grid-row: 1;
     min-width: 0;

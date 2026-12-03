@@ -33,6 +33,10 @@ describe('page layout', () => {
     expect(rule('.stage-frame svg')).not.toMatch(/max-height/);
   });
 
+  it('keeps a minimum stage width so short windows scroll instead of losing the stage', () => {
+    expect(rule('.stage-column')).toMatch(/max\(20rem,\s*calc\(/);
+  });
+
   it('reserves the scrollbar gutter on both edges and clips horizontal overflow', () => {
     expect(rule('html')).toMatch(/scrollbar-gutter:\s*stable both-edges/);
     expect(rule('body')).toMatch(/overflow-x:\s*clip/);
