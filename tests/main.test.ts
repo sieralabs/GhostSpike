@@ -179,11 +179,11 @@ describe('lights-up banner', () => {
 });
 
 describe('preview banner', () => {
-  it('numbers the moves of the first cue', () => {
-    expect(previewStatusText(0, 1)).toBe('Previewing the first cue: move 1 of 1.');
+  it('numbers the moves of the cue being previewed', () => {
+    expect(previewStatusText(0, 1, 'Shift 1: ticket office to platform')).toBe('Previewing Shift 1: ticket office to platform: move 1 of 1.');
   });
 
-  it('does not report move 1 of 0 when the first cue has no move for the track', () => {
-    expect(previewStatusText(0, 0)).toBe('Nothing to preview for this track in the first cue. Preview next starts the blackout.');
+  it('does not report move 1 of 0 when the cue has no move for the track', () => {
+    expect(previewStatusText(0, 0, 'Shift 1: ticket office to platform')).toBe('Nothing to preview for this track in Shift 1: ticket office to platform. Preview next starts the blackout.');
   });
 });

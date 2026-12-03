@@ -113,6 +113,15 @@ describe('editor round trip', () => {
     expect(toShow(fromShow(show))).toEqual(before);
   });
 
+  it('renaming a show to its current title is a no-op and keeps the show', () => {
+    const state = fromShow(show);
+    const result = applyEdit(state, { type: 'set-title', title: show.title });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.state.show).toBe(state.show);
+    expect(toShow(result.state).title).toBe(show.title);
+  });
+
   it('2.3 a prop preset that does not resolve is refused', () => {
     const added = applyEdit(fromShow(show), { type: 'add-prop', id: 'crate', name: 'Packing crate', presetMarkId: 'nowhere' });
     expect(added.ok).toBe(false);

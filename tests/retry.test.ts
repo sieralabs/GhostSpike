@@ -55,6 +55,7 @@ function reachBlackout(roleId: 'deck-left' | 'deck-right', cueIndex: number): Re
   for (let index = 0; index < cueIndex; index += 1) {
     state = judge(performAskedCorrectly(state)).state;
     state = stepped(state, { type: 'next-cue' });
+    state = finishPreview(state);
   }
   return state;
 }
@@ -209,17 +210,47 @@ describe('retry only the missed move', () => {
     expect(book.results[1]?.attemptNo).toBe(2);
   });
 
-  it('7.4 after a correct retry the next cue starts in blackout', () => {
+  it('7.4 after a correct retry the next cue starts with a preview, then blackout', () => {
     let state = stepped(shiftTwoWithStoolMissed().state, { type: 'retry' });
     state = stepped(state, { type: 'place', propId: 'stool', markId: 'a' });
     state = judge(state).state;
     state = stepped(state, { type: 'next-cue' });
+    expect(state.phase).toBe('preview');
+    if (state.phase !== 'preview') return;
+    expect(state.cueIndex).toBe(2);
+    state = finishPreview(state);
     expect(state.phase).toBe('blackout');
     if (state.phase !== 'blackout') return;
     expect(state.cueIndex).toBe(2);
     expect(state.attempt.attemptNo).toBe(1);
     expect(state.attempt.askedMoveIds).toEqual(['s3-umbrella']);
     expect(sceneOf(state).lights).toBe('blackout');
+  });
+
+  it('next-cue previews the next cue moves before its blackout', () => {
+    let state = reachBlackout('deck-right', 0);
+    state = judge(performAskedCorrectly(state)).state;
+    state = stepped(state, { type: 'next-cue' });
+    expect(state.phase).toBe('preview');
+    if (state.phase !== 'preview') return;
+    expect(state.cueIndex).toBe(1);
+    // The preview starts from where Shift 1 left the props, not the presets.
+    expect(positionsByProp(state).get('suitcase')).toBe('d');
+    expect(positionsByProp(state).get('umbrella')).toBe('c');
+    const seen: string[] = [];
+    while (state.phase === 'preview') {
+      const scene = sceneOf(state);
+      expect(scene.lights).toBe('up');
+      expect(scene.revealedTargets).toHaveLength(1);
+      const target = scene.revealedTargets[0];
+      if (target) seen.push(`${target.propId}@${target.markId}`);
+      state = stepped(state, { type: 'preview-next' });
+    }
+    expect(seen).toEqual(['birdcage@pt-sr', 'stool@a']);
+    expect(state.phase).toBe('blackout');
+    if (state.phase !== 'blackout') return;
+    expect(state.cueIndex).toBe(1);
+    expect(state.attempt.askedMoveIds).toEqual(['s2-birdcage', 's2-stool']);
   });
 
   it('3.2 after changing the Shift 1 suitcase target to G, G counts and D is wrong-mark', () => {

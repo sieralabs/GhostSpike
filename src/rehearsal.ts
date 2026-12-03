@@ -3,10 +3,11 @@
  *
  * Contract:
  * - RehearsalState is the phase machine
- *     choose-track -> preview (the first cue's moves for the track, shown once,
- *     lights up; moves of later cues are never shown)
- *     -> blackout -> lights-up -> (retry -> blackout -> lights-up)*
- *     -> next cue ... -> complete
+ *     choose-track -> preview (the cue's moves for the track, shown once,
+ *     lights up; moves of later cues are never shown except by the
+ *     next-cue preview, which shows the next cue's moves before its
+ *     blackout starts) -> blackout -> lights-up -> (retry -> blackout
+ *     -> lights-up)* -> next cue ... -> complete
  *   It holds a snapshot of the show, the chosen role, the cue in play and the
  *   current Attempt. It holds no verdicts; scoring state lives in score.ts.
  * - step(state, action) is pure and total. An action that does not fit the
@@ -27,7 +28,7 @@ import type { Attempt, MarkId, MoveId, Placement, PropId, RoleId, Show } from '.
 
 export type RehearsalState =
   | { readonly phase: 'choose-track'; readonly show: Show }
-  | { readonly phase: 'preview'; readonly show: Show; readonly roleId: RoleId; readonly step: number }
+  | { readonly phase: 'preview'; readonly show: Show; readonly roleId: RoleId; readonly cueIndex: number; readonly step: number }
   | {
       readonly phase: 'blackout';
       readonly show: Show;
@@ -47,7 +48,7 @@ export type RehearsalState =
 
 export type RehearsalAction =
   | { readonly type: 'choose-track'; readonly roleId: RoleId }
-  /** Advances the one-time preview; after the first cue's last move the first blackout starts. */
+  /** Advances the preview of one cue; after its last move that cue's blackout starts. */
   | { readonly type: 'preview-next' }
   | { readonly type: 'place'; readonly propId: PropId; readonly markId: MarkId }
   | { readonly type: 'lights-up'; readonly missedMoveIds: readonly MoveId[] }
@@ -86,14 +87,14 @@ function trackMoves(show: Show, roleId: RoleId): readonly TrackMove[] {
   );
 }
 
-/** The moves the one-time preview shows: only the cue the first blackout asks for. */
-function previewMoves(show: Show, roleId: RoleId): readonly TrackMove[] {
-  return trackMoves(show, roleId).filter((item) => item.cueIndex === 0);
+/** The moves a cue preview shows: only that cue's moves for the track. */
+function previewMoves(show: Show, roleId: RoleId, cueIndex: number): readonly TrackMove[] {
+  return trackMoves(show, roleId).filter((item) => item.cueIndex === cueIndex);
 }
 
-/** How many moves the preview shows for a track. */
-export function previewLength(show: Show, roleId: RoleId): number {
-  return previewMoves(show, roleId).length;
+/** How many moves the preview shows for a track in one cue. */
+export function previewLength(show: Show, roleId: RoleId, cueIndex: number): number {
+  return previewMoves(show, roleId, cueIndex).length;
 }
 
 function cueAt(show: Show, cueIndex: number): Show['cues'][number] | undefined {
@@ -120,12 +121,6 @@ function blackoutState(show: Show, roleId: RoleId, cueIndex: number, attemptNo: 
       placements: [],
     },
   };
-}
-
-function firstBlackout(show: Show, roleId: RoleId): RehearsalState {
-  const cue = cueAt(show, 0);
-  if (!cue) return { phase: 'complete', show, roleId };
-  return blackoutState(show, roleId, 0, 1, movesAskedInCue(cue, roleId));
 }
 
 function movableProps(state: Extract<RehearsalState, { readonly phase: 'blackout' }>): readonly PropId[] {
@@ -177,13 +172,17 @@ export function step(state: RehearsalState, action: RehearsalAction): RehearsalS
     case 'choose-track': {
       if (action.type !== 'choose-track') return state;
       if (!state.show.roles.some((role) => role.id === action.roleId)) return state;
-      return { phase: 'preview', show: state.show, roleId: action.roleId, step: 0 };
+      return { phase: 'preview', show: state.show, roleId: action.roleId, cueIndex: 0, step: 0 };
     }
 
     case 'preview': {
       if (action.type !== 'preview-next') return state;
-      const moves = previewMoves(state.show, state.roleId);
-      if (moves.length === 0 || state.step >= moves.length - 1) return firstBlackout(state.show, state.roleId);
+      const moves = previewMoves(state.show, state.roleId, state.cueIndex);
+      if (moves.length === 0 || state.step >= moves.length - 1) {
+        const cue = cueAt(state.show, state.cueIndex);
+        if (!cue) return { phase: 'complete', show: state.show, roleId: state.roleId };
+        return blackoutState(state.show, state.roleId, state.cueIndex, 1, movesAskedInCue(cue, state.roleId));
+      }
       return { ...state, step: state.step + 1 };
     }
 
@@ -213,6 +212,9 @@ export function step(state: RehearsalState, action: RehearsalAction): RehearsalS
         if (nextIndex >= state.show.cues.length) return { phase: 'complete', show: state.show, roleId: state.roleId };
         const cue = cueAt(state.show, nextIndex);
         if (!cue) return { phase: 'complete', show: state.show, roleId: state.roleId };
+        if (previewMoves(state.show, state.roleId, nextIndex).length > 0) {
+          return { phase: 'preview', show: state.show, roleId: state.roleId, cueIndex: nextIndex, step: 0 };
+        }
         return blackoutState(state.show, state.roleId, nextIndex, 1, movesAskedInCue(cue, state.roleId));
       }
       return state;
@@ -232,8 +234,9 @@ export function sceneOf(state: RehearsalState): RehearsalScene {
       return { lights: 'up', positions: orderedPlacements(state.show, presetPositions(state.show)), revealedTargets: [], movableProps: [] };
 
     case 'preview': {
-      const moves = previewMoves(state.show, state.roleId);
-      const positions = presetPositions(state.show);
+      const moves = previewMoves(state.show, state.roleId, state.cueIndex);
+      const cue = cueAt(state.show, state.cueIndex);
+      const positions = new Map(cue ? positionsBefore(state.show, cue.id) : presetPositions(state.show));
       const currentIndex = Math.min(state.step, Math.max(moves.length - 1, 0));
       for (let index = 0; index <= currentIndex && index < moves.length; index += 1) {
         const item = moves[index];

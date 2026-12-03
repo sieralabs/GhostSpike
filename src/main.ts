@@ -198,10 +198,10 @@ interface MoveEditSubmission<TControl> {
   readonly noteControl: TControl;
 }
 
-/** The preview banner. A track with no move in the first cue has nothing to preview. */
-export function previewStatusText(step: number, total: number): string {
-  if (total === 0) return 'Nothing to preview for this track in the first cue. Preview next starts the blackout.';
-  return `Previewing the first cue: move ${step + 1} of ${total}.`;
+/** The preview banner. A track with no move in the cue has nothing to preview. */
+export function previewStatusText(step: number, total: number, cueLabel: string): string {
+  if (total === 0) return `Nothing to preview for this track in ${cueLabel}. Preview next starts the blackout.`;
+  return `Previewing ${cueLabel}: move ${step + 1} of ${total}.`;
 }
 
 /** The lights-up banner. It never reports fewer misses than the corrections on show. */
@@ -271,6 +271,9 @@ function mount(app: HTMLElement): void {
   let selectedRoleId = '';
   let selectedTrackId = '';
   let rehearsalState: RehearsalState | null = null;
+  /** A rehearsal set aside by Back to editor, so Start rehearsal resumes it instead of restarting. Cleared by any edit that changes the show, or a new show. */
+  type ResumableRehearsalState = Exclude<RehearsalState, { readonly phase: 'choose-track' }>;
+  let savedRehearsal: { readonly state: ResumableRehearsalState; readonly scoreBook: ScoreBook; readonly latestGhosts: readonly Ghost[] } | null = null;
   let scoreBook: ScoreBook = EMPTY_SCORE_BOOK;
   let latestGhosts: readonly Ghost[] = [];
   let pickedPropId: PropId | null = null;
@@ -555,6 +558,7 @@ function mount(app: HTMLElement): void {
   function dispatch(edit: Edit): boolean {
     const result = applyEdit(editorState, edit);
     if (result.ok) {
+      if (result.state.show !== editorState.show) savedRehearsal = null;
       editorState = result.state;
       editError = null;
       update();
@@ -721,6 +725,16 @@ function mount(app: HTMLElement): void {
   function startTrackRehearsal(): void {
     const roleId = trackSelect.value;
     if (!currentShow().roles.some((role) => role.id === roleId)) return;
+    if (savedRehearsal && savedRehearsal.state.roleId === roleId) {
+      rehearsalState = savedRehearsal.state;
+      scoreBook = savedRehearsal.scoreBook;
+      latestGhosts = savedRehearsal.latestGhosts;
+      savedRehearsal = null;
+      pickedPropId = null;
+      update();
+      return;
+    }
+    savedRehearsal = null;
     const started = startRehearsal(currentShow());
     rehearsalState = stepRehearsal(started, { type: 'choose-track', roleId });
     scoreBook = EMPTY_SCORE_BOOK;
@@ -736,7 +750,8 @@ function mount(app: HTMLElement): void {
       case 'choose-track':
         return 'Choose a track for the next rehearsal run.';
       case 'preview': {
-        return previewStatusText(state.step, previewLength(state.show, state.roleId));
+        const previewCue = state.show.cues[state.cueIndex];
+        return previewStatusText(state.step, previewLength(state.show, state.roleId, state.cueIndex), previewCue?.label ?? 'cue');
       }
       case 'blackout':
         return `Blackout: ${cue?.label ?? 'cue'} — ${cue?.standby ?? 'standby'} (attempt ${state.attempt.attemptNo}).`;
@@ -816,6 +831,8 @@ function mount(app: HTMLElement): void {
     rebuildMoveOptions(show, cue, moveId);
 
     if (!dirtyControls.has(titleInput)) setInputValue(titleInput, show.title);
+    titleInput.disabled = rehearsalState !== null;
+    titleButton.disabled = rehearsalState !== null;
     if (!dirtyControls.has(markLabelInput)) setInputValue(markLabelInput, mark?.label ?? '');
     if (!dirtyControls.has(markNameInput)) setInputValue(markNameInput, mark?.name ?? '');
     if (!dirtyControls.has(propNameInput)) setInputValue(propNameInput, prop?.name ?? '');
@@ -903,6 +920,8 @@ function mount(app: HTMLElement): void {
     const rehearsalPhase = rehearsalState?.phase ?? null;
     trackSelect.disabled = rehearsalPhase !== null && rehearsalPhase !== 'choose-track';
     startRehearsalButton.disabled = !selectedTrackId || (rehearsalPhase !== null && rehearsalPhase !== 'choose-track');
+    startRehearsalButton.textContent =
+      savedRehearsal && savedRehearsal.state.roleId === selectedTrackId ? 'Resume rehearsal' : 'Start rehearsal';
     previewNextButton.disabled = rehearsalPhase !== 'preview';
     lightsUpButton.disabled = rehearsalPhase !== 'blackout';
     retryButton.disabled = !(rehearsalState?.phase === 'lights-up' && rehearsalState.missedMoveIds.length > 0);
@@ -1065,6 +1084,7 @@ function mount(app: HTMLElement): void {
       lastMoveControlId = '';
       clearNewMoveDraft();
       rehearsalState = null;
+      savedRehearsal = null;
       scoreBook = EMPTY_SCORE_BOOK;
       latestGhosts = [];
       pickedPropId = null;
@@ -1303,6 +1323,7 @@ function mount(app: HTMLElement): void {
   });
   restartButton.addEventListener('click', () => performRehearsal({ type: 'restart' }));
   backToEditorButton.addEventListener('click', () => {
+    if (rehearsalState && rehearsalState.phase !== 'choose-track') savedRehearsal = { state: rehearsalState, scoreBook, latestGhosts };
     rehearsalState = null;
     pickedPropId = null;
     update();
