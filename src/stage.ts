@@ -101,7 +101,6 @@ export function correctionMarkerPositions(anchors: readonly Point[], width: numb
     y: clampMarkerCoordinate(anchor.y, depth),
   }));
   const reserved = new Set(clamped.map(markerKey));
-  const offsets = markerOffsets(width, depth);
   const placed: Point[] = [];
 
   return clamped.map((anchor) => {
@@ -113,7 +112,7 @@ export function correctionMarkerPositions(anchors: readonly Point[], width: numb
     };
     let position = anchor;
     if (!fits(position)) {
-      for (const offset of offsets) {
+      for (const offset of markerOffsets(width, depth)) {
         const candidate = {
           x: clampMarkerCoordinate(anchor.x + offset.x, width),
           y: clampMarkerCoordinate(anchor.y + offset.y, depth),

@@ -35,6 +35,23 @@ describe('correctionMarkerPositions', () => {
     expect(distance(positions[0]!, positions[1]!)).toBeGreaterThanOrEqual(24);
   });
 
+
+
+  it('uses a fresh search for three coincident markers', () => {
+    const positions = correctionMarkerPositions(
+      [
+        { x: 200, y: 160 },
+        { x: 200, y: 160 },
+        { x: 200, y: 160 },
+      ],
+      400,
+      400,
+    );
+    for (const [index, position] of positions.entries()) {
+      for (const other of positions.slice(index + 1)) expect(distance(position, other)).toBeGreaterThanOrEqual(24);
+    }
+  });
+
   it('reserves future midpoints before moving an overlapping marker', () => {
     const positions = correctionMarkerPositions(
       [
