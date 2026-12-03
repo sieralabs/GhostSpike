@@ -271,9 +271,9 @@ function mount(app: HTMLElement): void {
   let selectedRoleId = '';
   let selectedTrackId = '';
   let rehearsalState: RehearsalState | null = null;
-  /** A rehearsal set aside by Back to editor, so Start rehearsal resumes it instead of restarting. Cleared by any edit or a new show. */
+  /** A rehearsal set aside by Back to editor, so Start rehearsal resumes it instead of restarting. Cleared by any edit that changes the show, or a new show. */
   type ResumableRehearsalState = Exclude<RehearsalState, { readonly phase: 'choose-track' }>;
-  let savedRehearsal: { readonly state: ResumableRehearsalState; readonly scoreBook: ScoreBook } | null = null;
+  let savedRehearsal: { readonly state: ResumableRehearsalState; readonly scoreBook: ScoreBook; readonly latestGhosts: readonly Ghost[] } | null = null;
   let scoreBook: ScoreBook = EMPTY_SCORE_BOOK;
   let latestGhosts: readonly Ghost[] = [];
   let pickedPropId: PropId | null = null;
@@ -558,8 +558,8 @@ function mount(app: HTMLElement): void {
   function dispatch(edit: Edit): boolean {
     const result = applyEdit(editorState, edit);
     if (result.ok) {
+      if (result.state.show !== editorState.show) savedRehearsal = null;
       editorState = result.state;
-      savedRehearsal = null;
       editError = null;
       update();
     } else {
@@ -728,8 +728,8 @@ function mount(app: HTMLElement): void {
     if (savedRehearsal && savedRehearsal.state.roleId === roleId) {
       rehearsalState = savedRehearsal.state;
       scoreBook = savedRehearsal.scoreBook;
+      latestGhosts = savedRehearsal.latestGhosts;
       savedRehearsal = null;
-      latestGhosts = [];
       pickedPropId = null;
       update();
       return;
@@ -831,6 +831,8 @@ function mount(app: HTMLElement): void {
     rebuildMoveOptions(show, cue, moveId);
 
     if (!dirtyControls.has(titleInput)) setInputValue(titleInput, show.title);
+    titleInput.disabled = rehearsalState !== null;
+    titleButton.disabled = rehearsalState !== null;
     if (!dirtyControls.has(markLabelInput)) setInputValue(markLabelInput, mark?.label ?? '');
     if (!dirtyControls.has(markNameInput)) setInputValue(markNameInput, mark?.name ?? '');
     if (!dirtyControls.has(propNameInput)) setInputValue(propNameInput, prop?.name ?? '');
@@ -1321,7 +1323,7 @@ function mount(app: HTMLElement): void {
   });
   restartButton.addEventListener('click', () => performRehearsal({ type: 'restart' }));
   backToEditorButton.addEventListener('click', () => {
-    if (rehearsalState && rehearsalState.phase !== 'choose-track') savedRehearsal = { state: rehearsalState, scoreBook };
+    if (rehearsalState && rehearsalState.phase !== 'choose-track') savedRehearsal = { state: rehearsalState, scoreBook, latestGhosts };
     rehearsalState = null;
     pickedPropId = null;
     update();

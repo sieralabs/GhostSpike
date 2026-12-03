@@ -234,6 +234,9 @@ describe('retry only the missed move', () => {
     expect(state.phase).toBe('preview');
     if (state.phase !== 'preview') return;
     expect(state.cueIndex).toBe(1);
+    // The preview starts from where Shift 1 left the props, not the presets.
+    expect(positionsByProp(state).get('suitcase')).toBe('d');
+    expect(positionsByProp(state).get('umbrella')).toBe('c');
     const seen: string[] = [];
     while (state.phase === 'preview') {
       const scene = sceneOf(state);

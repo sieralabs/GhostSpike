@@ -235,7 +235,8 @@ export function sceneOf(state: RehearsalState): RehearsalScene {
 
     case 'preview': {
       const moves = previewMoves(state.show, state.roleId, state.cueIndex);
-      const positions = presetPositions(state.show);
+      const cue = cueAt(state.show, state.cueIndex);
+      const positions = new Map(cue ? positionsBefore(state.show, cue.id) : presetPositions(state.show));
       const currentIndex = Math.min(state.step, Math.max(moves.length - 1, 0));
       for (let index = 0; index <= currentIndex && index < moves.length; index += 1) {
         const item = moves[index];
