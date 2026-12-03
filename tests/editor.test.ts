@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import sample from '../fixtures/wren-halt.show.json';
 import { applyEdit, fromShow, nextId, toShow } from '../src/editor';
 import type { EditorState, Edit } from '../src/editor';
+import { parseShowJson, serializeShow } from '../src/schema';
 import type { Show } from '../src/schema';
 
 const show: Show = sample;
@@ -23,7 +24,23 @@ describe('editor round trip', () => {
     expect(toShow(state)).toEqual(show);
   });
 
-  it.todo('9.1 serializeShow then parseShowJson returns a show equal to the original');
+  it('9.1 serializeShow then parseShowJson returns a show equal to the original', () => {
+    const parsed = parseShowJson(serializeShow(show));
+    expect(parsed).toEqual({ ok: true, show });
+    expect(serializeShow(show).endsWith('\n')).toBe(true);
+  });
+
+  it('9.2 invalid JSON and schema errors are reported without replacing the show', () => {
+    expect(parseShowJson('{broken')).toEqual({ ok: false, errors: [{ path: '$', message: 'show file is not valid JSON' }] });
+    const invalid = parseShowJson(JSON.stringify({ ...show, marks: [] }));
+    expect(invalid.ok).toBe(false);
+  });
+
+  it('9.3 files over 1 MB are refused before parsing', () => {
+    const result = parseShowJson(` ${'x'.repeat(1_000_001)}`);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.errors[0]?.message).toContain('larger than 1000000 bytes');
+  });
   it('3.2 changing one move target changes that move and nothing else, and survives the round trip', () => {
     const state = applied(fromShow(show), { type: 'set-move-target', id: 's1-suitcase', toMarkId: 'g' });
     const expected: Show = {

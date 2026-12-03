@@ -217,7 +217,16 @@ function idsIn(entries: readonly Entry[]): ReadonlySet<string> {
 
 /** Parses file text: size limit, JSON syntax, then validateShow. Packet 1 / 8. */
 export function parseShowJson(text: string): ParseResult {
-  return notImplemented('parseShowJson', 8);
+  if (new TextEncoder().encode(text).length > MAX_SHOW_FILE_BYTES) {
+    return { ok: false, errors: [{ path: '$', message: `show file is larger than ${MAX_SHOW_FILE_BYTES} bytes` }] };
+  }
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return { ok: false, errors: [{ path: '$', message: 'show file is not valid JSON' }] };
+  }
+  return validateShow(value);
 }
 
 /** Checks shape, unique IDs and that every reference resolves. Packet 1. */
@@ -401,7 +410,10 @@ export function validateShow(value: unknown): ParseResult {
 
 /** Stable JSON that is easy to diff, with a trailing newline. Packet 8. */
 export function serializeShow(show: Show): string {
-  return notImplemented('serializeShow', 8);
+  const formatted = `${JSON.stringify(show, null, 2)}\n`;
+  if (new TextEncoder().encode(formatted).length <= MAX_SHOW_FILE_BYTES) return formatted;
+  const compact = JSON.stringify(show);
+  return new TextEncoder().encode(`${compact}\n`).length <= MAX_SHOW_FILE_BYTES ? `${compact}\n` : compact;
 }
 
 function presetPositions(show: Show): Map<PropId, MarkId> {

@@ -21,6 +21,7 @@ import type { RehearsalAction, RehearsalState } from './rehearsal';
 import type { Ghost, ScoreBook } from './score';
 import { bindStageInput, renderStage } from './stage';
 import type { StageIntent, StageView } from './stage';
+import { MAX_SHOW_FILE_BYTES, parseShowJson, serializeShow } from './schema';
 import type { MarkId, Move, MoveId, Point, PropId, Show } from './schema';
 
 const sampleShow: Show = sample;
@@ -61,7 +62,7 @@ function addStyles(): void {
     .control span { color: #aab8ca; font-size: 0.9rem; }
     .button-row { display: flex; flex-wrap: wrap; gap: 0.5rem; }
     .hint { color: #aab8ca; font-size: 0.9rem; line-height: 1.4; margin: 0; }
-    .error { margin: 0; color: #fecaca; background: #7f1d1d; border-radius: 8px; padding: 0.65rem; }
+    .error { margin: 0; color: #fecaca; background: #7f1d1d; border-radius: 8px; padding: 0.65rem; white-space: pre-line; }
     .error[hidden] { display: none; }
     svg [role='button'] { cursor: pointer; }
     svg [role='button']:focus-visible { outline: 3px solid #facc15; outline-offset: 4px; }
@@ -233,7 +234,13 @@ function mount(app: HTMLElement): void {
   const titleButton = element('button', 'Rename show');
   titleButton.type = 'submit';
   titleForm.append(titleButton);
-  header.append(heading, titleForm);
+  const exportButton = element('button', 'Export show');
+  exportButton.type = 'button';
+  const importInput = document.createElement('input');
+  importInput.type = 'file';
+  importInput.accept = 'application/json,.json';
+  const importControl = control('Import show', importInput, 'import-show');
+  header.append(heading, titleForm, exportButton, importControl);
 
   const error = element('p');
   error.className = 'error';
@@ -911,6 +918,64 @@ function mount(app: HTMLElement): void {
   }
   newMoveNoteInput.addEventListener('input', () => {
     newMoveDraftActive = true;
+  });
+
+  exportButton.addEventListener('click', () => {
+    const show = currentShow();
+    const serialized = serializeShow(show);
+    if (new TextEncoder().encode(serialized).length > MAX_SHOW_FILE_BYTES) {
+      editError = `$: exported show would be larger than ${MAX_SHOW_FILE_BYTES} bytes`;
+      renderError();
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([serialized], { type: 'application/json' }));
+    const link = element('a');
+    link.href = url;
+    link.download = `${show.id || 'ghostspike-show'}.show.json`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+  });
+
+  importInput.addEventListener('change', () => {
+    const file = importInput.files?.[0];
+    importInput.value = '';
+    if (!file) return;
+    if (file.size > MAX_SHOW_FILE_BYTES) {
+      editError = `$: show file is larger than ${MAX_SHOW_FILE_BYTES} bytes`;
+      renderError();
+      return;
+    }
+    void file.text().then((text) => {
+      const parsed = parseShowJson(text);
+      if (!parsed.ok) {
+        editError = parsed.errors.map((item) => `${item.path}: ${item.message}`).join('\n');
+        renderError();
+        return;
+      }
+      editorState = fromShow(parsed.show);
+      markTokens.clear();
+      dirtyControls.clear();
+      lastMarkControlId = '';
+      lastPropControlId = '';
+      lastRoleControlId = '';
+      lastCueControlId = '';
+      lastMoveControlId = '';
+      clearNewMoveDraft();
+      rehearsalState = null;
+      scoreBook = EMPTY_SCORE_BOOK;
+      latestGhosts = [];
+      pickedPropId = null;
+      editError = null;
+      const restoreKeyboardFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body;
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      update();
+      if (restoreKeyboardFocus) titleInput.focus();
+    }).catch(() => {
+      editError = '$: show file could not be read';
+      renderError();
+    });
   });
 
   titleForm.addEventListener('submit', (event) => {
