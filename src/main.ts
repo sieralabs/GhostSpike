@@ -749,10 +749,19 @@ function mount(app: HTMLElement): void {
     const toMarkId = moveTargetSelect.value;
     const note = moveNoteInput.value;
     if (!moveId) return;
-    dirtyControls.delete(moveTargetSelect);
-    dirtyControls.delete(moveNoteInput);
-    const retargeted = dispatch({ type: 'set-move-target', id: moveId, toMarkId });
-    if (retargeted) dispatch({ type: 'set-move-note', id: moveId, note });
+    const currentMove = currentShow().cues.flatMap((cue) => cue.moves).find((move) => move.id === moveId);
+    if (!currentMove) return;
+
+    let targetValid = true;
+    if (currentMove.toMarkId !== toMarkId) {
+      targetValid = dispatch({ type: 'set-move-target', id: moveId, toMarkId });
+      if (targetValid) dirtyControls.delete(moveTargetSelect);
+    } else {
+      dirtyControls.delete(moveTargetSelect);
+    }
+    if (!targetValid) return;
+
+    if (dispatch({ type: 'set-move-note', id: moveId, note })) dirtyControls.delete(moveNoteInput);
   });
 
   removeMoveButton.addEventListener('click', () => {

@@ -25,7 +25,7 @@ describe('editor round trip', () => {
 
   it.todo('9.1 serializeShow then parseShowJson returns a show equal to the original');
   it('3.2 changing one move target changes that move and nothing else, and survives the round trip', () => {
-    const state = applied(fromShow(show), { type: 'set-move-target', id: 's1-suitcase', toMarkId: 'e' });
+    const state = applied(fromShow(show), { type: 'set-move-target', id: 's1-suitcase', toMarkId: 'g' });
     const expected: Show = {
       ...show,
       cues: show.cues.map((cue) =>
@@ -33,7 +33,7 @@ describe('editor round trip', () => {
           ? {
               ...cue,
               moves: cue.moves.map((move) =>
-                move.id === 's1-suitcase' ? { ...move, toMarkId: 'e' } : move,
+                move.id === 's1-suitcase' ? { ...move, toMarkId: 'g' } : move,
               ),
             }
           : cue,
@@ -157,5 +157,9 @@ describe('editor round trip', () => {
 
     const missingTarget = applyEdit(fromShow(show), { type: 'set-move-target', id: 's1-suitcase', toMarkId: 'nowhere' });
     expect(missingTarget.ok).toBe(false);
+
+    const cascadeNoOp = applyEdit(fromShow(show), { type: 'set-move-target', id: 's1-suitcase', toMarkId: 'e' });
+    expect(cascadeNoOp.ok).toBe(false);
+    if (!cascadeNoOp.ok) expect(cascadeNoOp.reason).toContain('shift-3');
   });
 });
