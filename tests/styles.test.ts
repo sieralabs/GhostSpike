@@ -67,4 +67,20 @@ describe('page layout', () => {
     expect(APP_STYLES).toMatch(/max-width:\s*1100px\)[\s\S]*?\.editor-page\s*\{[^}]*height:\s*auto/);
     expect(APP_STYLES).toMatch(/max-width:\s*1100px\)[\s\S]*?\.panel\s*\{[^}]*overflow-y:\s*visible/);
   });
+
+  it('keeps the Rehearsal card open but compact, tighter than a plain card', () => {
+    expect(rule('.rehearsal-card')).toMatch(/padding:\s*0\.7rem 0\.85rem 0\.8rem/);
+    expect(rule('.rehearsal-card')).toMatch(/gap:\s*0\.5rem/);
+    expect(rule('.rehearsal-card .rehearsal-actions button')).toMatch(/min-height:\s*2rem/);
+    expect(rule('.card')).toMatch(/padding:\s*0\.95rem 1rem 1rem/);
+  });
+
+  it('collapses the other sidebar cards into an accordion, closed by default', () => {
+    expect(rule('.card-toggle')).toMatch(/background:\s*none/);
+    expect(rule('.card-toggle')).toMatch(/border:\s*0/);
+    expect(rule('.card-toggle')).toMatch(/cursor:\s*pointer/);
+    expect(rule('.card-toggle')).toMatch(/font-family:\s*var\(--display\)/);
+    expect(rule('.card-body')).toMatch(/display:\s*flex/);
+    expect(rule('.card-body[hidden]')).toMatch(/display:\s*none/);
+  });
 });

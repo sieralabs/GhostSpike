@@ -41,6 +41,33 @@ function element<K extends keyof HTMLElementTagNameMap>(tag: K, text = ''): HTML
   return node;
 }
 
+function collapsibleCard(
+  card: HTMLElement,
+  headingText: string,
+  bodyId: string,
+): { readonly label: HTMLSpanElement; readonly body: HTMLDivElement } {
+  const heading = element('h2');
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'card-toggle';
+  toggle.setAttribute('aria-expanded', 'false');
+  toggle.setAttribute('aria-controls', bodyId);
+  const label = element('span', headingText);
+  label.className = 'card-toggle-label';
+  toggle.append(label);
+  heading.append(toggle);
+  const body = element('div');
+  body.className = 'card-body';
+  body.id = bodyId;
+  body.hidden = true;
+  toggle.addEventListener('click', () => {
+    body.hidden = !body.hidden;
+    toggle.setAttribute('aria-expanded', String(!body.hidden));
+  });
+  card.append(heading, body);
+  return { label, body };
+}
+
 function addStyles(): void {
   const style = document.createElement('style');
   style.textContent = APP_STYLES;
@@ -366,13 +393,13 @@ function mount(app: HTMLElement): void {
   rehearsalStatus.className = 'status-text';
   rehearsalStatus.setAttribute('aria-live', 'polite');
   statusBar.append(phasePill, rehearsalStatus);
-  const rehearsalHint = element('p', 'Lights up scores prop and mark IDs only, records the attempt, and retries exactly the moves that were not correct.');
+  const rehearsalHint = element('p', 'Lights up scores by prop and mark IDs, and retries only the moves that were not correct.');
   rehearsalHint.className = 'hint';
   rehearsalCard.append(rehearsalHeading, rehearsalControls, rehearsalButtons, rehearsalHint);
 
   const markCard = element('section');
   markCard.className = 'card';
-  const markHeading = element('h2', 'Spike marks');
+  const { body: markBody } = collapsibleCard(markCard, 'Spike marks', 'spike-marks-body');
   const markSelect = document.createElement('select');
   const markLabelInput = document.createElement('input');
   const markNameInput = document.createElement('input');
@@ -397,11 +424,11 @@ function mount(app: HTMLElement): void {
     'Click empty floor or use Add mark to create a mark. Drag a mark to move it, or focus it and use the arrow keys (Shift for larger steps).',
   );
   markHint.className = 'hint';
-  markCard.append(markHeading, markForm, markHint);
+  markBody.append(markForm, markHint);
 
   const propCard = element('section');
   propCard.className = 'card';
-  const propHeading = element('h2', 'Props');
+  const { body: propBody } = collapsibleCard(propCard, 'Props', 'props-body');
   const propSelect = document.createElement('select');
   const propNameInput = document.createElement('input');
   const presetSelect = document.createElement('select');
@@ -423,11 +450,11 @@ function mount(app: HTMLElement): void {
   propForm.append(propButtons);
   const propHint = element('p', 'Props are drawn at their preset marks while editing.');
   propHint.className = 'hint';
-  propCard.append(propHeading, propForm, propHint);
+  propBody.append(propForm, propHint);
 
   const roleCard = element('section');
   roleCard.className = 'card';
-  const roleHeading = element('h2', 'Crew roles');
+  const { body: roleBody } = collapsibleCard(roleCard, 'Crew roles', 'crew-roles-body');
   const roleSelect = document.createElement('select');
   const roleNameInput = document.createElement('input');
   const roleForm = document.createElement('form');
@@ -445,11 +472,11 @@ function mount(app: HTMLElement): void {
   roleButtons.className = 'button-row';
   roleButtons.append(applyRoleButton, addRoleButton, removeRoleButton);
   roleForm.append(roleButtons);
-  roleCard.append(roleHeading, roleForm);
+  roleBody.append(roleForm);
 
   const cueCard = element('section');
   cueCard.className = 'card';
-  const cueHeading = element('h2', 'Cues');
+  const { body: cueBody } = collapsibleCard(cueCard, 'Cues', 'cues-body');
   const cueSelect = document.createElement('select');
   const cueLabelInput = document.createElement('input');
   const cueStandbyInput = document.createElement('input');
@@ -469,11 +496,11 @@ function mount(app: HTMLElement): void {
   cueButtons.className = 'button-row';
   cueButtons.append(applyCueButton, addCueButton, removeCueButton);
   cueForm.append(cueButtons);
-  cueCard.append(cueHeading, cueForm);
+  cueBody.append(cueForm);
 
   const moveCard = element('section');
   moveCard.className = 'card';
-  const moveHeading = element('h2', 'Moves in selected cue');
+  const { label: moveLabel, body: moveBody } = collapsibleCard(moveCard, 'Moves in selected cue', 'moves-body');
   const moveSelect = document.createElement('select');
   const moveTargetSelect = document.createElement('select');
   const moveNoteInput = document.createElement('input');
@@ -508,7 +535,7 @@ function mount(app: HTMLElement): void {
   addMoveForm.append(addMoveButton);
   const moveHint = element('p', 'Moves belong to the selected cue. Role and prop are chosen when the move is added; target and note can be changed afterwards.');
   moveHint.className = 'hint';
-  moveCard.append(moveHeading, moveForm, addMoveForm, moveHint);
+  moveBody.append(moveForm, addMoveForm, moveHint);
 
   panel.append(rehearsalCard, markCard, propCard, roleCard, cueCard, moveCard);
   stageColumn.append(statusBar, stageFrame);
@@ -865,7 +892,7 @@ function mount(app: HTMLElement): void {
     newMovePropSelect.disabled = !canAddMove;
     newMoveTargetSelect.disabled = !canAddMove;
     newMoveNoteInput.disabled = !canAddMove;
-    moveHeading.textContent = cue ? `Moves in ${cue.label}` : 'Moves in selected cue';
+    moveLabel.textContent = cue ? `Moves in ${cue.label}` : 'Moves in selected cue';
 
     if (rehearsalState) {
       if (panel.children.length !== 2 || panel.firstElementChild !== rehearsalCard) panel.replaceChildren(rehearsalCard, correctionPanel);
