@@ -112,6 +112,30 @@ describe('editor round trip', () => {
     if (!result.ok) expect(result.reason).toContain('shift-1');
   });
 
+  it('scopes timeline validation to the edited prop chain', () => {
+    const invalidShow: Show = {
+      ...show,
+      cues: show.cues.map((cue) =>
+        cue.id === 'shift-2'
+          ? {
+              ...cue,
+              moves: cue.moves.map((move) => (move.id === 's2-lantern' ? { ...move, toMarkId: 'e' } : move)),
+            }
+          : cue,
+      ),
+    };
+
+    const unrelatedPreset = applyEdit(fromShow(invalidShow), { type: 'set-preset', id: 'suitcase', presetMarkId: 'a' });
+    expect(unrelatedPreset.ok).toBe(true);
+
+    const withEmptyCue: Show = {
+      ...invalidShow,
+      cues: [...invalidShow.cues, { id: 'cue-empty', label: 'Empty cue', standby: 'No moves', moves: [] }],
+    };
+    const removedEmptyCue = applyEdit(fromShow(withEmptyCue), { type: 'remove-cue', id: 'cue-empty' });
+    expect(removedEmptyCue.ok).toBe(true);
+  });
+
   it('3.1 nextId and add edits are deterministic: the same edits give the same show', () => {
     const build = (): EditorState => {
       let state = fromShow(show);

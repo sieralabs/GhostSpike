@@ -163,16 +163,24 @@ function moveOriginRefusal(show: Show, cueId: CueId, propId: PropId, toMarkId: M
   return null;
 }
 
-function timelineRefusal(show: Show): string | null {
+function timelineViolations(show: Show, propIds: readonly PropId[]): string[] {
+  const scoped = new Set(propIds);
+  const violations: string[] = [];
   for (const cue of show.cues) {
     const before = positionsBefore(show, cue.id);
     for (const move of cue.moves) {
+      if (!scoped.has(move.propId)) continue;
       if (before.get(move.propId) === move.toMarkId) {
-        return `prop ${JSON.stringify(move.propId)} already stands on mark ${JSON.stringify(move.toMarkId)} before cue ${JSON.stringify(cue.id)}`;
+        violations.push(`prop ${JSON.stringify(move.propId)} already stands on mark ${JSON.stringify(move.toMarkId)} before cue ${JSON.stringify(cue.id)}`);
       }
     }
   }
-  return null;
+  return violations;
+}
+
+function timelineRefusal(show: Show, nextShow: Show, propIds: readonly PropId[]): string | null {
+  const before = new Set(timelineViolations(show, propIds));
+  return timelineViolations(nextShow, propIds).find((violation) => !before.has(violation)) ?? null;
 }
 
 function selectionExists(show: Show, selection: Selection): boolean {
@@ -276,7 +284,7 @@ export function applyEdit(state: EditorState, edit: Edit): EditResult {
       const props = replaceItem(show.props, edit.id, (prop) => ({ ...prop, presetMarkId: edit.presetMarkId }));
       if (!props) return refuse(`unknown prop ${JSON.stringify(edit.id)}`);
       const nextShow = { ...show, props };
-      const invalidTimeline = timelineRefusal(nextShow);
+      const invalidTimeline = timelineRefusal(show, nextShow, [edit.id]);
       if (invalidTimeline) return refuse(invalidTimeline);
       return ok({ ...state, show: nextShow });
     }
@@ -347,7 +355,7 @@ export function applyEdit(state: EditorState, edit: Edit): EditResult {
       const cue = show.cues.find((item) => item.id === edit.id);
       if (!cue) return refuse(`unknown cue ${JSON.stringify(edit.id)}`);
       const nextShow = { ...show, cues: show.cues.filter((item) => item.id !== edit.id) };
-      const invalidTimeline = timelineRefusal(nextShow);
+      const invalidTimeline = timelineRefusal(show, nextShow, cue.moves.map((move) => move.propId));
       if (invalidTimeline) return refuse(invalidTimeline);
       return ok({
         ...state,
@@ -374,7 +382,7 @@ export function applyEdit(state: EditorState, edit: Edit): EditResult {
         ...show,
         cues: show.cues.map((item) => (item.id === edit.cueId ? { ...item, moves: [...item.moves, edit.move] } : item)),
       };
-      const invalidTimeline = timelineRefusal(nextShow);
+      const invalidTimeline = timelineRefusal(show, nextShow, [edit.move.propId]);
       if (invalidTimeline) return refuse(invalidTimeline);
       return ok({ ...state, show: nextShow });
     }
@@ -388,7 +396,7 @@ export function applyEdit(state: EditorState, edit: Edit): EditResult {
       const cues = replaceMove(show, edit.id, (move) => ({ ...move, toMarkId: edit.toMarkId }));
       if (!cues) return refuse(`unknown move ${JSON.stringify(edit.id)}`);
       const nextShow = { ...show, cues };
-      const invalidTimeline = timelineRefusal(nextShow);
+      const invalidTimeline = timelineRefusal(show, nextShow, [location.move.propId]);
       if (invalidTimeline) return refuse(invalidTimeline);
       return ok({ ...state, show: nextShow });
     }
@@ -413,7 +421,7 @@ export function applyEdit(state: EditorState, edit: Edit): EditResult {
           cueIndex === location.cueIndex ? { ...cue, moves: cue.moves.filter((move) => move.id !== edit.id) } : cue,
         ),
       };
-      const invalidTimeline = timelineRefusal(nextShow);
+      const invalidTimeline = timelineRefusal(show, nextShow, [location.move.propId]);
       if (invalidTimeline) return refuse(invalidTimeline);
       return ok({
         ...state,
