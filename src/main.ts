@@ -171,6 +171,12 @@ interface MoveEditSubmission<TControl> {
   readonly noteControl: TControl;
 }
 
+/** The preview banner. A track with no move in the first cue has nothing to preview. */
+export function previewStatusText(step: number, total: number): string {
+  if (total === 0) return 'Nothing to preview for this track in the first cue. Preview next starts the blackout.';
+  return `Previewing the first cue: move ${step + 1} of ${total}.`;
+}
+
 /** The lights-up banner. It never reports fewer misses than the corrections on show. */
 export function lightsUpStatusText(cueLabel: string, missedMoves: number, corrections: number): string {
   const missed = Math.max(missedMoves, corrections);
@@ -703,8 +709,7 @@ function mount(app: HTMLElement): void {
       case 'choose-track':
         return 'Choose a track for the next rehearsal run.';
       case 'preview': {
-        const total = previewLength(state.show, state.roleId);
-        return `Previewing the first cue: move ${state.step + 1} of ${total}.`;
+        return previewStatusText(state.step, previewLength(state.show, state.roleId));
       }
       case 'blackout':
         return `Blackout: ${cue?.label ?? 'cue'} — ${cue?.standby ?? 'standby'} (attempt ${state.attempt.attemptNo}).`;

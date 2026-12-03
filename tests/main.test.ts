@@ -4,7 +4,7 @@ import type { Edit } from '../src/editor';
 import { startRehearsal, step } from '../src/rehearsal';
 import { ghostsFor, missedMoveIds, scoreAttempt } from '../src/score';
 import type { Show } from '../src/schema';
-import { lightsUpStatusText, submitMoveEdit, submitPropEdit } from '../src/main';
+import { lightsUpStatusText, previewStatusText, submitMoveEdit, submitPropEdit } from '../src/main';
 
 function harness(dispatchResult: (edit: Edit) => boolean) {
   const edits: Edit[] = [];
@@ -175,5 +175,15 @@ describe('lights-up banner', () => {
     expect(missedMoveIds(result)).toEqual([]);
     expect(ghosts).toHaveLength(1);
     expect(lightsUpStatusText('Shift 1', missedMoveIds(result).length, ghosts.length)).toBe('Lights up: Shift 1; 1 move missed.');
+  });
+});
+
+describe('preview banner', () => {
+  it('numbers the moves of the first cue', () => {
+    expect(previewStatusText(0, 1)).toBe('Previewing the first cue: move 1 of 1.');
+  });
+
+  it('does not report move 1 of 0 when the first cue has no move for the track', () => {
+    expect(previewStatusText(0, 0)).toBe('Nothing to preview for this track in the first cue. Preview next starts the blackout.');
   });
 });
