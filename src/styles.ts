@@ -15,7 +15,10 @@
  *   in the space left of the control panel, and the panel scrolls on its own
  *   so the stage stays fully in view. Below 1100px everything stacks and the
  *   page scrolls normally, and below 500px of height the shell gives way to
- *   page scrolling too, so a short window never clips the stage. The stage
+ *   page scrolling too, so a short window never clips the stage. If the stage
+ *   still cannot fit (a very large root font, for instance), the stage column
+ *   scrolls on its own instead of clipping it: its children never shrink and
+ *   it centres them with safe centering, so the top stays reachable. The stage
  *   is sized to fit the viewport under the header (--chrome), never narrower
  *   than 20rem. Nothing is sticky except the header. The scrollbar gutter
  *   is reserved on both edges so the centre never jumps and stays the window
@@ -144,10 +147,11 @@ export const APP_STYLES = `
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
+    justify-content: safe center;
+    overflow-y: auto;
     gap: 0.75rem;
   }
-  .stage-column > .status-bar, .stage-column > .stage-frame { width: var(--stage-width); }
+  .stage-column > .status-bar, .stage-column > .stage-frame { width: var(--stage-width); flex-shrink: 0; }
   .panel { grid-column: 2; grid-row: 1; min-width: 0; min-height: 0; overflow-y: auto; }
   .stage-frame {
     border: 1px solid #4a2a2f;

@@ -51,6 +51,12 @@ describe('page layout', () => {
     expect(rule('body')).toMatch(/overflow-x:\s*clip/);
   });
 
+  it('lets the stage column scroll instead of clipping when the stage cannot fit', () => {
+    expect(rule('.stage-column')).toMatch(/overflow-y:\s*auto/);
+    expect(rule('.stage-column')).toMatch(/justify-content:\s*safe center/);
+    expect(rule('.stage-column > .status-bar, .stage-column > .stage-frame')).toMatch(/flex-shrink:\s*0/);
+  });
+
   it('restores page scrolling on short windows so the stage is never clipped', () => {
     expect(APP_STYLES).toMatch(/max-height:\s*500px\)[\s\S]*?\.editor-page\s*\{[^}]*height:\s*auto/);
     expect(APP_STYLES).toMatch(/max-height:\s*500px\)[\s\S]*?\.panel\s*\{[^}]*overflow-y:\s*visible/);
