@@ -249,10 +249,9 @@ export function sceneOf(state: RehearsalState): RehearsalScene {
       const blackout = { ...state, phase: 'blackout' as const };
       const positions = blackoutPositions(blackout);
       const cue = cueAt(state.show, state.cueIndex);
-      const placedProps = new Set(state.attempt.placements.map((placement) => placement.propId));
       if (cue) {
         for (const move of cue.moves) {
-          if (move.roleId !== state.roleId && !placedProps.has(move.propId)) positions.set(move.propId, move.toMarkId);
+          if (move.roleId !== state.roleId) positions.set(move.propId, move.toMarkId);
         }
       }
       return {

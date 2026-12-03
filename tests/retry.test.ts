@@ -94,6 +94,13 @@ describe('rehearsal flow', () => {
     expect(sceneOf(state).revealedTargets).toEqual([{ propId: 'suitcase', markId: 'd' }]);
   });
 
+  it('4.5 lights up carries out another track move even when its prop was moved as a stray', () => {
+    let state = chooseTrack('deck-left');
+    state = stepped(state, { type: 'place', propId: 'umbrella', markId: 'a' });
+    state = stepped(state, { type: 'lights-up', missedMoveIds: ['s1-suitcase'] });
+    expect(positionsByProp(state).get('umbrella')).toBe('c');
+  });
+
   it('3.4 a rehearsal keeps its show snapshot when the editor changes the show', () => {
     const state = chooseTrack('deck-left');
     const edit = applyEdit(fromShow(show), { type: 'set-move-target', id: 's1-suitcase', toMarkId: 'g' });
