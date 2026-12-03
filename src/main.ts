@@ -46,6 +46,7 @@ function collapsibleCard(
   headingText: string,
   bodyId: string,
 ): { readonly label: HTMLSpanElement; readonly body: HTMLDivElement } {
+  const heading = element('h2');
   const toggle = document.createElement('button');
   toggle.type = 'button';
   toggle.className = 'card-toggle';
@@ -54,6 +55,7 @@ function collapsibleCard(
   const label = element('span', headingText);
   label.className = 'card-toggle-label';
   toggle.append(label);
+  heading.append(toggle);
   const body = element('div');
   body.className = 'card-body';
   body.id = bodyId;
@@ -62,7 +64,7 @@ function collapsibleCard(
     body.hidden = !body.hidden;
     toggle.setAttribute('aria-expanded', String(!body.hidden));
   });
-  card.append(toggle, body);
+  card.append(heading, body);
   return { label, body };
 }
 

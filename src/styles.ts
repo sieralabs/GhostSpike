@@ -197,7 +197,8 @@ export const APP_STYLES = `
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    width: 100%;
+    flex: 1;
+    min-width: 0;
     padding: 0;
     min-height: 0;
     border: 0;
@@ -212,7 +213,6 @@ export const APP_STYLES = `
     color: var(--brass-bright);
     cursor: pointer;
   }
-  .card-toggle::before { content: ''; width: 0.55rem; height: 0.55rem; border-radius: 2px; background: var(--brass); box-shadow: 0 0 10px rgba(232, 177, 90, 0.6); flex: none; }
   .card-toggle::after { content: '▸'; margin-left: auto; color: var(--ink-muted); font-size: 0.9rem; transition: transform 160ms ease; }
   .card-toggle[aria-expanded='true']::after { transform: rotate(90deg); }
   .card-toggle:hover:not(:disabled) { border-color: transparent; box-shadow: none; }
