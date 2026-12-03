@@ -115,11 +115,14 @@ export function stackCenters(
   const columns: number[] = [origin.x];
   const candidates: number[] = [];
   for (let step = 1; step <= Math.ceil(width / footprint) + 1; step += 1) candidates.push(origin.x + step * footprint, origin.x - step * footprint);
-  // Prefer columns clear of other marks, then any column inside the stage.
-  for (const accept of [(x: number) => inStage(x) && clear(x, columns.length), inStage]) {
-    for (const x of candidates) {
-      if (columns.length < columnsNeeded && !columns.includes(x) && accept(x)) columns.push(x);
-    }
+  // Each column rescans every unused candidate, because how many rows it
+  // holds decides whether it is clear. A clear column wins; otherwise any
+  // column inside the stage beats drawing over the mark's own stack.
+  while (columns.length < columnsNeeded) {
+    const unused = candidates.filter((x) => !columns.includes(x));
+    const next = unused.find((x) => inStage(x) && clear(x, columns.length)) ?? unused.find(inStage);
+    if (next === undefined) break;
+    columns.push(next);
   }
   const centers: Point[] = [];
   for (let slot = 0; slot < count; slot += 1) {

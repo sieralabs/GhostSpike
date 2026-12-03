@@ -152,4 +152,32 @@ describe('stage label layout', () => {
     expect(thirteenth?.center.x).not.toBe(600);
     expect(collisions(sparse, positions)).toEqual([]);
   });
+
+  it('rechecks earlier candidates for a later, shorter column', () => {
+    const name = 'Prop number';
+    const busy: Show = {
+      ...show,
+      stage: { ...show.stage, width: 1000, depth: 600 },
+      marks: [
+        { id: 'main', label: 'M', name: 'Main', position: { x: 600, y: 300 } },
+        { id: 'right', label: 'R', name: 'Right', position: { x: 766, y: 300 } },
+        { id: 'upper', label: 'U', name: 'Upper', position: { x: 434, y: 50 } },
+        { id: 'left', label: 'L', name: 'Left', position: { x: 102, y: 300 } },
+      ],
+      props: [
+        ...Array.from({ length: 25 }, (_, index) => ({ id: `p${index}`, name, presetMarkId: 'main' })),
+        { id: 'r0', name, presetMarkId: 'right' },
+        { id: 'l0', name, presetMarkId: 'left' },
+      ],
+      cues: [],
+    };
+    const positions = busy.props.map((prop) => ({ propId: prop.id, markId: prop.presetMarkId }));
+    const slots = [...layoutStage(busy, positions).props.values()];
+    for (const [index, slot] of slots.entries()) {
+      for (const other of slots.slice(index + 1)) {
+        expect(slot.center.x === other.center.x && slot.center.y === other.center.y).toBe(false);
+        expect(boxesOverlap(slot.label, other.label)).toBe(false);
+      }
+    }
+  });
 });
