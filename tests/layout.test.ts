@@ -102,4 +102,33 @@ describe('stage label layout', () => {
       }
     }
   });
+
+  it('moves an overflow column away from a neighbouring mark', () => {
+    const crowded: Show = {
+      ...show,
+      stage: { ...show.stage, width: 1200, depth: 600 },
+      marks: [
+        { id: 'first', label: 'M', name: 'First', position: { x: 600, y: 300 } },
+        { id: 'second', label: 'N', name: 'Second', position: { x: 766, y: 300 } },
+      ],
+      props: Array.from({ length: 14 }, (_, index) => ({
+        id: `p${index}`,
+        name: `New prop ${String(index + 1).padStart(2, '0')}`,
+        presetMarkId: index === 13 ? 'second' : 'first',
+      })),
+      cues: [],
+    };
+    const positions = crowded.props.map((prop) => ({ propId: prop.id, markId: prop.presetMarkId }));
+    const slots = [...layoutStage(crowded, positions).props.values()];
+    const footprints = slots.map((slot) => ({
+      x: Math.min(slot.center.x - 13, slot.label.x),
+      y: slot.center.y - 13,
+      width: Math.max(slot.center.x + 13, slot.label.x + slot.label.width) - Math.min(slot.center.x - 13, slot.label.x),
+      height: 26,
+    }));
+    for (const [index, box] of footprints.entries()) {
+      for (const other of footprints.slice(index + 1)) expect(boxesOverlap(box, other)).toBe(false);
+    }
+    expect(collisions(crowded, positions)).toEqual([]);
+  });
 });

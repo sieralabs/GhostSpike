@@ -79,9 +79,16 @@ export interface StackPlan {
  * Slots fill above the cross first, then below the tape label. A stack too
  * tall for that wraps into extra columns spaced by a whole token and pill,
  * trying each side in turn and skipping any column whose pills would leave
- * the stage.
+ * the stage or that would land on another mark.
  */
-export function stackCenters(origin: Point, count: number, width: number, depth: number, pillWidth = 0): StackPlan {
+export function stackCenters(
+  origin: Point,
+  count: number,
+  width: number,
+  depth: number,
+  pillWidth = 0,
+  otherMarks: readonly Point[] = [],
+): StackPlan {
   const edge = 14;
   const bottom = depth - edge;
   const side = origin.x + PILL_GAP + pillWidth <= width - 4 ? 'right' : 'left';
@@ -90,8 +97,14 @@ export function stackCenters(origin: Point, count: number, width: number, depth:
   const perColumn = Math.max(1, above + below);
   const columnsNeeded = Math.ceil(count / perColumn);
   const footprint = PILL_GAP + pillWidth + 26;
-  const fits = (x: number): boolean =>
+  const spanTop = origin.y - SLOT_START - above * SLOT_STEP - SLOT_STEP;
+  const spanBottom = origin.y + SLOT_BELOW + below * SLOT_STEP + SLOT_STEP;
+  const inStage = (x: number): boolean =>
     side === 'right' ? x >= edge && x + PILL_GAP + pillWidth <= width - 4 : x <= width - edge && x - PILL_GAP - pillWidth >= 4;
+  // A column may not land where another mark draws its own cross, label or stack.
+  const clear = (x: number): boolean =>
+    !otherMarks.some((mark) => Math.abs(mark.x - x) < footprint && mark.y > spanTop && mark.y < spanBottom);
+  const fits = (x: number): boolean => inStage(x) && clear(x);
   const columns: number[] = [origin.x];
   for (let step = 1; columns.length < columnsNeeded && step <= Math.ceil(width / footprint) + 1; step += 1) {
     for (const x of [origin.x + step * footprint, origin.x - step * footprint]) {
@@ -137,7 +150,8 @@ export function layoutStage(show: Show, positions: readonly Placement[], ghosts:
     if (!mark) continue;
     const pillWidth = (name: string): number => textWidth(name, PILL_FONT) + 20;
     const widest = Math.max(...stack.map((entry) => pillWidth(entry.name)));
-    const plan = stackCenters(mark.position, stack.length, show.stage.width, show.stage.depth, widest);
+    const others = show.marks.filter((other) => other.id !== markId).map((other) => other.position);
+    const plan = stackCenters(mark.position, stack.length, show.stage.width, show.stage.depth, widest, others);
     stack.forEach((entry, slot) => {
       const center = plan.centers[slot] ?? mark.position;
       const { x } = center;
