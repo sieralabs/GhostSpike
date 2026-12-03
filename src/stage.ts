@@ -64,6 +64,16 @@ const PROP_OFFSETS: readonly Point[] = [
   { x: -44, y: -44 },
 ];
 
+export function correctionLabelRows(anchors: readonly Point[]): readonly number[] {
+  const used = new Map<string, number>();
+  return anchors.map((anchor) => {
+    const key = `${Math.round(anchor.x)}:${Math.round(anchor.y)}`;
+    const row = used.get(key) ?? 0;
+    used.set(key, row + 1);
+    return row;
+  });
+}
+
 function svgElement<K extends keyof SVGElementTagNameMap>(tag: K): SVGElementTagNameMap[K] {
   return document.createElementNS(SVG_NAMESPACE, tag) as SVGElementTagNameMap[K];
 }
@@ -273,10 +283,19 @@ export function renderStage(svg: SVGSVGElement, view: StageView, mode: DisplayMo
     ghostsLayer.setAttribute('data-layer', 'ghosts');
     root.append(ghostsLayer);
 
-    for (const ghost of view.ghosts) {
+    const visibleGhosts = view.ghosts.flatMap((ghost) => {
       const fromMark = marksById.get(ghost.fromMarkId);
       const atMark = marksById.get(ghost.atMarkId);
-      if (!fromMark || !atMark) continue;
+      return fromMark && atMark ? [{ ghost, fromMark, atMark }] : [];
+    });
+    const labelRows = correctionLabelRows(
+      visibleGhosts.map(({ fromMark, atMark }) => ({
+        x: (fromMark.position.x + atMark.position.x) / 2,
+        y: (fromMark.position.y + atMark.position.y) / 2,
+      })),
+    );
+
+    for (const [ghostIndex, { ghost, fromMark, atMark }] of visibleGhosts.entries()) {
       const group = svgElement('g');
       group.setAttribute('data-ghost-prop', ghost.propId);
       group.setAttribute('aria-label', ghost.label);
@@ -312,7 +331,7 @@ export function renderStage(svg: SVGSVGElement, view: StageView, mode: DisplayMo
         svgElement('text'),
         ghost.label,
         (fromMark.position.x + atMark.position.x) / 2,
-        Math.max(24, (fromMark.position.y + atMark.position.y) / 2 - 18),
+        Math.max(24, (fromMark.position.y + atMark.position.y) / 2 - 18) + (labelRows[ghostIndex] ?? 0) * 14,
       );
       label.setAttribute('fill', '#facc15');
       label.setAttribute('font-size', '11');
