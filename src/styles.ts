@@ -10,13 +10,19 @@
  *   and the system preference. Nothing here hides a mark, a label or a
  *   control.
  * - Layout: the header is sticky at the top of the page and keeps its own
- *   space. The stage sits alone in the middle column of a symmetric grid, so
- *   its centre is the page centre; the control panel takes the right column.
- *   Below 1100px everything stacks. The stage is sized to fit the viewport
- *   under the header (--chrome), never narrower than 20rem so short windows
- *   scroll instead of losing the stage. Nothing is sticky except the header, so
- *   the stage scrolls with the page. The scrollbar gutter is reserved on both
- *   edges so the centre never jumps and stays the window centre.
+ *   space. On wide screens the page is a fixed viewport shell (no page
+ *   scroll): the stage sits in the left column of a two-column grid, centred
+ *   in the space left of the control panel, and the panel scrolls on its own
+ *   so the stage stays fully in view. Below 1100px everything stacks and the
+ *   page scrolls normally, and below 500px of height the shell gives way to
+ *   page scrolling too, so a short window never clips the stage. If the stage
+ *   still cannot fit (a very large root font, for instance), the stage column
+ *   scrolls on its own instead of clipping it: its children never shrink and
+ *   it centres them with safe centering, so the top stays reachable. The stage
+ *   is sized to fit the viewport under the header (--chrome), never narrower
+ *   than 20rem. Nothing is sticky except the header. The scrollbar gutter
+ *   is reserved on both edges so the centre never jumps and stays the window
+ *   centre.
  * - Pure data: no DOM access and no imports. main.ts adds it to the page.
  */
 
@@ -92,7 +98,7 @@ export const APP_STYLES = `
   }
   .rehearsal-actions button:not(:disabled):hover { box-shadow: 0 0 0 2px #ffe2a8, 0 0 24px rgba(255, 211, 138, 0.45); }
 
-  .editor-page { min-height: 100vh; padding: 0 1.25rem 1.5rem; display: flex; flex-direction: column; gap: 1rem; max-width: 1680px; margin: 0 auto; }
+  .editor-page { height: 100vh; overflow: hidden; padding: 0 1.25rem 1.5rem; display: flex; flex-direction: column; gap: 1rem; max-width: 1680px; margin: 0 auto; }
   .editor-header {
     position: sticky;
     top: 0;
@@ -124,26 +130,29 @@ export const APP_STYLES = `
   .editor-layout {
     --side: 20rem;
     --chrome: 13rem;
+    flex: 1;
+    min-height: 0;
     display: grid;
-    grid-template-columns: var(--side) minmax(0, 1fr) var(--side);
+    grid-template-columns: minmax(0, 1fr) var(--side);
     gap: 1rem;
-    align-items: start;
+    align-items: stretch;
   }
   .stage-column {
     --stage-ratio: 1.65;
     --stage-width: min(100%, max(20rem, calc((100vh - var(--chrome)) * var(--stage-ratio))));
-    grid-column: 2;
+    grid-column: 1;
     grid-row: 1;
     min-width: 0;
+    min-height: 0;
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
-    min-height: calc(100vh - 7rem);
+    justify-content: safe center;
+    overflow-y: auto;
     gap: 0.75rem;
   }
-  .stage-column > .status-bar, .stage-column > .stage-frame { width: var(--stage-width); }
-  .panel { grid-column: 3; grid-row: 1; min-width: 0; }
+  .stage-column > .status-bar, .stage-column > .stage-frame { width: var(--stage-width); flex-shrink: 0; }
+  .panel { grid-column: 2; grid-row: 1; min-width: 0; min-height: 0; overflow-y: auto; }
   .stage-frame {
     border: 1px solid #4a2a2f;
     border-radius: 16px;
@@ -226,10 +235,16 @@ export const APP_STYLES = `
   }
   @media (max-width: 1100px) {
     .editor-layout { --chrome: 22rem; grid-template-columns: minmax(0, 1fr); }
+    .editor-page { height: auto; overflow: visible; }
     .stage-column, .panel { grid-column: 1; grid-row: auto; }
     .stage-column { min-height: 0; }
+    .panel { overflow-y: visible; }
     .editor-header { grid-template-columns: 1fr; }
     .title-form { justify-self: stretch; width: 100%; }
     .toolbar { justify-content: start; }
+  }
+  @media (max-height: 500px) {
+    .editor-page { height: auto; overflow: visible; }
+    .panel { overflow-y: visible; }
   }
 `;
