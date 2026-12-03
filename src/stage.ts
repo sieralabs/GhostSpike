@@ -17,7 +17,6 @@
  *   Ghost type from score.ts.
  */
 
-import { notImplemented } from './schema';
 import type { MarkId, Placement, Point, PropId, Show } from './schema';
 import type { Ghost } from './score';
 
@@ -454,7 +453,11 @@ function releasePointer(svg: SVGSVGElement, pointerId: number): void {
 }
 
 /** Wires pointer and keyboard on the stage; returns an unbind function. Packets 2 and 7. */
-export function bindStageInput(svg: SVGSVGElement, onIntent: (intent: StageIntent) => void): () => void {
+export function bindStageInput(
+  svg: SVGSVGElement,
+  onIntent: (intent: StageIntent) => void,
+  viewForKey: () => StageView | null = () => null,
+): () => void {
   const drags = new Map<number, { readonly markId: MarkId; readonly fingerprint: string; moved: boolean }>();
 
   const dragIsCurrent = (drag: { readonly markId: MarkId; readonly fingerprint: string }): boolean => {
@@ -550,6 +553,14 @@ export function bindStageInput(svg: SVGSVGElement, onIntent: (intent: StageInten
       return;
     }
 
+    const view = viewForKey();
+    const keyIntent = view && !event.ctrlKey && !event.metaKey && !event.altKey ? intentForKey(event.key, view) : null;
+    if (keyIntent) {
+      onIntent(keyIntent);
+      event.preventDefault();
+      return;
+    }
+
     if (!markNode) return;
     const markId = markNode.getAttribute('data-mark-id');
     if (!markId) return;
@@ -606,7 +617,10 @@ export function bindStageInput(svg: SVGSVGElement, onIntent: (intent: StageInten
   };
 }
 
-/** Keyboard shortcut mapping, e.g. the key "D" sets the picked prop on mark D. Packet 7. */
+/** Keyboard shortcut mapping, e.g. the key "D" sets the picked prop on mark D. */
 export function intentForKey(key: string, view: StageView): StageIntent | null {
-  return notImplemented('intentForKey', 7);
+  if (key.length !== 1) return null;
+  const wanted = key.toLocaleUpperCase();
+  const mark = view.show.marks.find((item) => item.label.toLocaleUpperCase() === wanted);
+  return mark ? { type: 'set-on-mark', markId: mark.id } : null;
 }
