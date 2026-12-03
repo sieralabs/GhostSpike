@@ -69,9 +69,9 @@ describe('page layout', () => {
   });
 
   it('keeps the Rehearsal card open but compact, tighter than a plain card', () => {
-    expect(rule('.rehearsal-card')).toMatch(/padding:\s*0\.7rem 0\.85rem 0\.8rem/);
-    expect(rule('.rehearsal-card')).toMatch(/gap:\s*0\.5rem/);
-    expect(rule('.rehearsal-card .rehearsal-actions button')).toMatch(/min-height:\s*2rem/);
+    expect(rule('.rehearsal-card')).toMatch(/padding:\s*0\.6rem 0\.7rem 0\.65rem/);
+    expect(rule('.rehearsal-card')).toMatch(/gap:\s*0\.45rem/);
+    expect(rule('.rehearsal-card .rehearsal-actions button')).toMatch(/min-height:\s*1\.9rem/);
     expect(rule('.card')).toMatch(/padding:\s*0\.95rem 1rem 1rem/);
   });
 

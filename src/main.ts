@@ -396,7 +396,7 @@ function mount(app: HTMLElement): void {
   rehearsalStatus.className = 'status-text';
   rehearsalStatus.setAttribute('aria-live', 'polite');
   statusBar.append(phasePill, rehearsalStatus);
-  const rehearsalHint = element('p', 'Lights up scores by prop and mark IDs, and retries only the moves that were not correct.');
+  const rehearsalHint = element('p', 'Lights up scores prop and mark IDs only, records the attempt, and retries just the missed moves.');
   rehearsalHint.className = 'hint';
   rehearsalCard.append(rehearsalHeading, rehearsalControls, rehearsalButtons, rehearsalHint);
 
