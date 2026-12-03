@@ -922,7 +922,13 @@ function mount(app: HTMLElement): void {
 
   exportButton.addEventListener('click', () => {
     const show = currentShow();
-    const url = URL.createObjectURL(new Blob([serializeShow(show)], { type: 'application/json' }));
+    const serialized = serializeShow(show);
+    if (new TextEncoder().encode(serialized).length > MAX_SHOW_FILE_BYTES) {
+      editError = `$: exported show would be larger than ${MAX_SHOW_FILE_BYTES} bytes`;
+      renderError();
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([serialized], { type: 'application/json' }));
     const link = element('a');
     link.href = url;
     link.download = `${show.id || 'ghostspike-show'}.show.json`;
@@ -962,8 +968,10 @@ function mount(app: HTMLElement): void {
       latestGhosts = [];
       pickedPropId = null;
       editError = null;
+      const restoreKeyboardFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body;
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
       update();
+      if (restoreKeyboardFocus) titleInput.focus();
     }).catch(() => {
       editError = '$: show file could not be read';
       renderError();
