@@ -917,6 +917,8 @@ function mount(app: HTMLElement): void {
       currentStageView,
       { bright: mode.bright, reducedMotion: mode.reducedMotion || Boolean(systemReducedMotion?.matches) },
     );
+    const [, , viewWidth = 0, viewHeight = 0] = (svg.getAttribute('viewBox') ?? '').split(' ').map(Number);
+    if (viewWidth > 0 && viewHeight > 0) stageColumn.style.setProperty('--stage-ratio', String(viewWidth / viewHeight));
     restoreStageFocus(focusKey);
   }
 
