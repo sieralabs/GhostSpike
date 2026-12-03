@@ -21,10 +21,11 @@ import type { RehearsalAction, RehearsalState } from './rehearsal';
 import type { ScoreBook } from './score';
 import { bindStageInput, renderStage } from './stage';
 import type { StageIntent } from './stage';
-import type { Move, Point, PropId, Show } from './schema';
+import type { MarkId, Move, MoveId, Point, PropId, Show } from './schema';
 
 const sampleShow: Show = sample;
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
+const REMOVED_DRAFT_VALUE = '__ghostspike_removed_draft__';
 
 function element<K extends keyof HTMLElementTagNameMap>(tag: K, text = ''): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
@@ -85,6 +86,33 @@ function setInputValue(input: HTMLInputElement | HTMLSelectElement, value: strin
   if (document.activeElement !== input) input.value = value;
 }
 
+function restoreDraftSelectValue(
+  select: HTMLSelectElement,
+  dirty: boolean,
+  pendingValue: string | null,
+  pendingExists: boolean,
+  fallbackValue: string,
+  removedLabel: string,
+): void {
+  if (dirty) {
+    const invalidated =
+      select.dataset.removedDraft === 'true' || pendingValue === REMOVED_DRAFT_VALUE || !pendingValue || !pendingExists;
+    if (invalidated) {
+      select.dataset.removedDraft = 'true';
+      const missing = option(REMOVED_DRAFT_VALUE, `Removed ${removedLabel} — choose a replacement`);
+      missing.disabled = true;
+      select.append(missing);
+      select.value = REMOVED_DRAFT_VALUE;
+      return;
+    }
+    select.removeAttribute('data-removed-draft');
+    select.value = pendingValue;
+    return;
+  }
+  select.removeAttribute('data-removed-draft');
+  if (fallbackValue) select.value = fallbackValue;
+}
+
 function labelForIndex(index: number): string {
   let value = index + 1;
   let label = '';
@@ -107,6 +135,62 @@ function rounded(point: Point): Point {
   return { x: Math.round(point.x), y: Math.round(point.y) };
 }
 
+interface MoveEditSubmission<TControl> {
+  readonly moveId: MoveId;
+  readonly currentTargetMarkId: MarkId;
+  readonly toMarkId: MarkId;
+  readonly note: string;
+  readonly dispatch: (edit: Edit) => boolean;
+  readonly dirtyControls: { readonly delete: (control: TControl) => void };
+  readonly targetControl: TControl;
+  readonly noteControl: TControl;
+}
+
+export function submitMoveEdit<TControl>(submission: MoveEditSubmission<TControl>): void {
+  let targetValid = true;
+  if (submission.currentTargetMarkId !== submission.toMarkId) {
+    targetValid = submission.dispatch({ type: 'set-move-target', id: submission.moveId, toMarkId: submission.toMarkId });
+    if (targetValid) submission.dirtyControls.delete(submission.targetControl);
+  } else {
+    submission.dirtyControls.delete(submission.targetControl);
+  }
+  if (!targetValid) return;
+
+  if (submission.dispatch({ type: 'set-move-note', id: submission.moveId, note: submission.note })) {
+    submission.dirtyControls.delete(submission.noteControl);
+  }
+}
+
+interface PropEditSubmission<TControl> {
+  readonly propId: PropId;
+  readonly currentPresetMarkId: MarkId;
+  readonly name: string;
+  readonly presetMarkId: MarkId;
+  readonly validate: (edits: readonly Edit[]) => boolean;
+  readonly dispatch: (edit: Edit) => boolean;
+  readonly dirtyControls: { readonly delete: (control: TControl) => void };
+  readonly nameControl: TControl;
+  readonly presetControl: TControl;
+}
+
+export function submitPropEdit<TControl>(submission: PropEditSubmission<TControl>): void {
+  const renameEdit: Edit = { type: 'rename-prop', id: submission.propId, name: submission.name };
+  const edits: Edit[] = [renameEdit];
+  const presetChanged = submission.currentPresetMarkId !== submission.presetMarkId;
+  const presetEdit: Edit = { type: 'set-preset', id: submission.propId, presetMarkId: submission.presetMarkId };
+  if (presetChanged) edits.push(presetEdit);
+
+  if (!submission.validate(edits)) return;
+  if (!submission.dispatch(renameEdit)) return;
+  submission.dirtyControls.delete(submission.nameControl);
+
+  if (!presetChanged) {
+    submission.dirtyControls.delete(submission.presetControl);
+    return;
+  }
+  if (submission.dispatch(presetEdit)) submission.dirtyControls.delete(submission.presetControl);
+}
+
 function mount(app: HTMLElement): void {
   addStyles();
 
@@ -125,6 +209,7 @@ function mount(app: HTMLElement): void {
   let rehearsalState: RehearsalState | null = null;
   let scoreBook: ScoreBook = EMPTY_SCORE_BOOK;
   let pickedPropId: PropId | null = null;
+  let newMoveDraftActive = false;
   const mode = { bright: false, reducedMotion: false } as const;
 
   const page = element('div');
@@ -354,6 +439,20 @@ function mount(app: HTMLElement): void {
     return result.ok;
   }
 
+  function validateEdits(edits: readonly Edit[]): boolean {
+    let candidate = editorState;
+    for (const edit of edits) {
+      const result = applyEdit(candidate, edit);
+      if (!result.ok) {
+        editError = result.reason;
+        renderError();
+        return false;
+      }
+      candidate = result.state;
+    }
+    return true;
+  }
+
   function selectedMarkId(show: Show): string {
     const selected = editorState.selection.kind === 'mark' ? editorState.selection.id : markSelect.value;
     if (show.marks.some((mark) => mark.id === selected)) return selected;
@@ -514,6 +613,15 @@ function mount(app: HTMLElement): void {
     }
   }
 
+  function clearNewMoveDraft(): void {
+    for (const select of [newMoveRoleSelect, newMovePropSelect, newMoveTargetSelect]) {
+      dirtyControls.delete(select);
+      select.removeAttribute('data-removed-draft');
+    }
+    newMoveNoteInput.value = '';
+    newMoveDraftActive = false;
+  }
+
   function update(): void {
     const show = currentShow();
     updateMarkTokens(show);
@@ -523,7 +631,11 @@ function mount(app: HTMLElement): void {
     const prop = show.props.find((item) => item.id === propId);
     selectedRoleId = currentRoleId(show);
     const roleId = selectedRoleId;
-    if (!show.roles.some((item) => item.id === selectedTrackId)) selectedTrackId = roleId || (show.roles[0]?.id ?? '');
+    if (rehearsalState && rehearsalState.phase !== 'choose-track') {
+      selectedTrackId = rehearsalState.roleId;
+    } else if (!show.roles.some((item) => item.id === selectedTrackId)) {
+      selectedTrackId = roleId || (show.roles[0]?.id ?? '');
+    }
     const role = show.roles.find((item) => item.id === roleId);
     const cueId = selectedCueId(show);
     const cue = show.cues.find((item) => item.id === cueId);
@@ -547,6 +659,7 @@ function mount(app: HTMLElement): void {
     if (cueId !== lastCueControlId) {
       dirtyControls.delete(cueLabelInput);
       dirtyControls.delete(cueStandbyInput);
+      clearNewMoveDraft();
       lastCueControlId = cueId;
     }
     if (moveId !== lastMoveControlId) {
@@ -557,9 +670,9 @@ function mount(app: HTMLElement): void {
 
     const pendingPreset = dirtyControls.has(presetSelect) ? presetSelect.value : null;
     const pendingMoveTarget = dirtyControls.has(moveTargetSelect) ? moveTargetSelect.value : null;
-    const pendingNewMoveRole = dirtyControls.has(newMoveRoleSelect) ? newMoveRoleSelect.value : null;
-    const pendingNewMoveProp = dirtyControls.has(newMovePropSelect) ? newMovePropSelect.value : null;
-    const pendingNewMoveTarget = dirtyControls.has(newMoveTargetSelect) ? newMoveTargetSelect.value : null;
+    const pendingNewMoveRole = newMoveRoleSelect.value || null;
+    const pendingNewMoveProp = newMovePropSelect.value || null;
+    const pendingNewMoveTarget = newMoveTargetSelect.value || null;
 
     rebuildMarkOptions(show, markId);
     rebuildPropOptions(show, propId);
@@ -581,27 +694,42 @@ function mount(app: HTMLElement): void {
     if (prop && dirtyControls.has(presetSelect)) {
       presetSelect.value = pendingPreset && show.marks.some((item) => item.id === pendingPreset) ? pendingPreset : prop.presetMarkId;
     }
-    if (move) moveTargetSelect.value = move.toMarkId;
-    if (move && dirtyControls.has(moveTargetSelect)) {
-      moveTargetSelect.value = pendingMoveTarget && show.marks.some((item) => item.id === pendingMoveTarget) ? pendingMoveTarget : move.toMarkId;
+    if (move) {
+      moveTargetSelect.value = move.toMarkId;
+      restoreDraftSelectValue(
+        moveTargetSelect,
+        dirtyControls.has(moveTargetSelect),
+        pendingMoveTarget,
+        Boolean(pendingMoveTarget && show.marks.some((item) => item.id === pendingMoveTarget)),
+        move.toMarkId,
+        'mark',
+      );
     }
 
-    if (dirtyControls.has(newMoveRoleSelect) && pendingNewMoveRole && show.roles.some((item) => item.id === pendingNewMoveRole)) {
-      newMoveRoleSelect.value = pendingNewMoveRole;
-    } else if (show.roles.some((item) => item.id === roleId)) {
-      newMoveRoleSelect.value = roleId;
-    }
-    if (dirtyControls.has(newMovePropSelect) && pendingNewMoveProp && show.props.some((item) => item.id === pendingNewMoveProp)) {
-      newMovePropSelect.value = pendingNewMoveProp;
-    } else if (show.props.some((item) => item.id === propId)) {
-      newMovePropSelect.value = propId;
-    }
-    if (dirtyControls.has(newMoveTargetSelect) && pendingNewMoveTarget && show.marks.some((item) => item.id === pendingNewMoveTarget)) {
-      newMoveTargetSelect.value = pendingNewMoveTarget;
-    } else if (show.marks.some((item) => item.id === markId)) {
-      newMoveTargetSelect.value = markId;
-    }
-
+    restoreDraftSelectValue(
+      newMoveRoleSelect,
+      newMoveDraftActive,
+      pendingNewMoveRole,
+      Boolean(pendingNewMoveRole && show.roles.some((item) => item.id === pendingNewMoveRole)),
+      show.roles.some((item) => item.id === roleId) ? roleId : '',
+      'role',
+    );
+    restoreDraftSelectValue(
+      newMovePropSelect,
+      newMoveDraftActive,
+      pendingNewMoveProp,
+      Boolean(pendingNewMoveProp && show.props.some((item) => item.id === pendingNewMoveProp)),
+      show.props.some((item) => item.id === propId) ? propId : '',
+      'prop',
+    );
+    restoreDraftSelectValue(
+      newMoveTargetSelect,
+      newMoveDraftActive,
+      pendingNewMoveTarget,
+      Boolean(pendingNewMoveTarget && show.marks.some((item) => item.id === pendingNewMoveTarget)),
+      show.marks.some((item) => item.id === markId) ? markId : '',
+      'mark',
+    );
     applyMarkButton.disabled = !mark;
     removeMarkButton.disabled = !mark;
     markLabelInput.disabled = !mark;
@@ -639,6 +767,7 @@ function mount(app: HTMLElement): void {
     }
 
     const rehearsalPhase = rehearsalState?.phase ?? null;
+    trackSelect.disabled = rehearsalPhase !== null && rehearsalPhase !== 'choose-track';
     startRehearsalButton.disabled = !selectedTrackId || (rehearsalPhase !== null && rehearsalPhase !== 'choose-track');
     previewNextButton.disabled = rehearsalPhase !== 'preview';
     lightsUpButton.disabled = rehearsalPhase !== 'blackout';
@@ -723,9 +852,22 @@ function mount(app: HTMLElement): void {
   for (const input of [titleInput, markLabelInput, markNameInput, propNameInput, roleNameInput, cueLabelInput, cueStandbyInput, moveNoteInput]) {
     input.addEventListener('input', () => dirtyControls.add(input));
   }
-  for (const select of [presetSelect, moveTargetSelect, newMoveRoleSelect, newMovePropSelect, newMoveTargetSelect]) {
-    select.addEventListener('change', () => dirtyControls.add(select));
+  for (const select of [presetSelect, moveTargetSelect]) {
+    select.addEventListener('change', () => {
+      dirtyControls.add(select);
+      select.removeAttribute('data-removed-draft');
+    });
   }
+  for (const select of [newMoveRoleSelect, newMovePropSelect, newMoveTargetSelect]) {
+    select.addEventListener('change', () => {
+      newMoveDraftActive = true;
+      dirtyControls.add(select);
+      select.removeAttribute('data-removed-draft');
+    });
+  }
+  newMoveNoteInput.addEventListener('input', () => {
+    newMoveDraftActive = true;
+  });
 
   titleForm.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -768,10 +910,19 @@ function mount(app: HTMLElement): void {
     const propName = propNameInput.value;
     const presetMarkId = presetSelect.value;
     if (!propId) return;
-    dirtyControls.delete(propNameInput);
-    dirtyControls.delete(presetSelect);
-    const renamed = dispatch({ type: 'rename-prop', id: propId, name: propName });
-    if (renamed) dispatch({ type: 'set-preset', id: propId, presetMarkId });
+    const currentProp = currentShow().props.find((prop) => prop.id === propId);
+    if (!currentProp) return;
+    submitPropEdit({
+      propId,
+      currentPresetMarkId: currentProp.presetMarkId,
+      name: propName,
+      presetMarkId,
+      validate: validateEdits,
+      dispatch,
+      dirtyControls,
+      nameControl: propNameInput,
+      presetControl: presetSelect,
+    });
   });
 
   addPropButton.addEventListener('click', () => {
@@ -871,16 +1022,16 @@ function mount(app: HTMLElement): void {
     const currentMove = currentShow().cues.flatMap((cue) => cue.moves).find((move) => move.id === moveId);
     if (!currentMove) return;
 
-    let targetValid = true;
-    if (currentMove.toMarkId !== toMarkId) {
-      targetValid = dispatch({ type: 'set-move-target', id: moveId, toMarkId });
-      if (targetValid) dirtyControls.delete(moveTargetSelect);
-    } else {
-      dirtyControls.delete(moveTargetSelect);
-    }
-    if (!targetValid) return;
-
-    if (dispatch({ type: 'set-move-note', id: moveId, note })) dirtyControls.delete(moveNoteInput);
+    submitMoveEdit({
+      moveId,
+      currentTargetMarkId: currentMove.toMarkId,
+      toMarkId,
+      note,
+      dispatch,
+      dirtyControls,
+      targetControl: moveTargetSelect,
+      noteControl: moveNoteInput,
+    });
   });
 
   removeMoveButton.addEventListener('click', () => {
@@ -905,13 +1056,18 @@ function mount(app: HTMLElement): void {
       ...(note === '' ? {} : { note }),
     };
     if (dispatch({ type: 'add-move', cueId, move })) {
-      newMoveNoteInput.value = '';
+      clearNewMoveDraft();
       dispatch({ type: 'select', selection: { kind: 'move', id } });
     }
   });
 
   trackSelect.addEventListener('change', () => {
-    selectedTrackId = trackSelect.value;
+    if (rehearsalState && rehearsalState.phase !== 'choose-track') {
+      selectedTrackId = rehearsalState.roleId;
+      trackSelect.value = rehearsalState.roleId;
+    } else {
+      selectedTrackId = trackSelect.value;
+    }
     update();
   });
 
@@ -931,5 +1087,7 @@ function mount(app: HTMLElement): void {
   update();
 }
 
-const app = document.querySelector<HTMLElement>('#app');
-if (app) mount(app);
+if (typeof document !== 'undefined') {
+  const app = document.querySelector<HTMLElement>('#app');
+  if (app) mount(app);
+}
