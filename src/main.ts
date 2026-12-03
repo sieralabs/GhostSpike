@@ -17,7 +17,7 @@ import { applyEdit, fromShow, nextId, toShow } from './editor';
 import type { Edit, EditorState } from './editor';
 import { bindStageInput, renderStage } from './stage';
 import type { StageIntent } from './stage';
-import type { MarkId, Move, MoveId, Point, Show } from './schema';
+import type { MarkId, Move, MoveId, Point, PropId, Show } from './schema';
 
 const sampleShow: Show = sample;
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
@@ -81,6 +81,26 @@ function setInputValue(input: HTMLInputElement | HTMLSelectElement, value: strin
   if (document.activeElement !== input) input.value = value;
 }
 
+function restoreDraftSelectValue(
+  select: HTMLSelectElement,
+  dirty: boolean,
+  pendingValue: string | null,
+  pendingExists: boolean,
+  fallbackValue: string,
+  removedLabel: string,
+): void {
+  if (dirty && pendingValue) {
+    if (!pendingExists) {
+      const missing = option(pendingValue, `Removed ${removedLabel} — choose a replacement`);
+      missing.disabled = true;
+      select.append(missing);
+    }
+    select.value = pendingValue;
+    return;
+  }
+  if (fallbackValue) select.value = fallbackValue;
+}
+
 function labelForIndex(index: number): string {
   let value = index + 1;
   let label = '';
@@ -127,6 +147,36 @@ export function submitMoveEdit<TControl>(submission: MoveEditSubmission<TControl
   if (submission.dispatch({ type: 'set-move-note', id: submission.moveId, note: submission.note })) {
     submission.dirtyControls.delete(submission.noteControl);
   }
+}
+
+interface PropEditSubmission<TControl> {
+  readonly propId: PropId;
+  readonly currentPresetMarkId: MarkId;
+  readonly name: string;
+  readonly presetMarkId: MarkId;
+  readonly validate: (edits: readonly Edit[]) => boolean;
+  readonly dispatch: (edit: Edit) => boolean;
+  readonly dirtyControls: { readonly delete: (control: TControl) => void };
+  readonly nameControl: TControl;
+  readonly presetControl: TControl;
+}
+
+export function submitPropEdit<TControl>(submission: PropEditSubmission<TControl>): void {
+  const renameEdit: Edit = { type: 'rename-prop', id: submission.propId, name: submission.name };
+  const edits: Edit[] = [renameEdit];
+  const presetChanged = submission.currentPresetMarkId !== submission.presetMarkId;
+  const presetEdit: Edit = { type: 'set-preset', id: submission.propId, presetMarkId: submission.presetMarkId };
+  if (presetChanged) edits.push(presetEdit);
+
+  if (!submission.validate(edits)) return;
+  if (!submission.dispatch(renameEdit)) return;
+  submission.dirtyControls.delete(submission.nameControl);
+
+  if (!presetChanged) {
+    submission.dirtyControls.delete(submission.presetControl);
+    return;
+  }
+  if (submission.dispatch(presetEdit)) submission.dirtyControls.delete(submission.presetControl);
 }
 
 function mount(app: HTMLElement): void {
@@ -343,6 +393,20 @@ function mount(app: HTMLElement): void {
     return result.ok;
   }
 
+  function validateEdits(edits: readonly Edit[]): boolean {
+    let candidate = editorState;
+    for (const edit of edits) {
+      const result = applyEdit(candidate, edit);
+      if (!result.ok) {
+        editError = result.reason;
+        renderError();
+        return false;
+      }
+      candidate = result.state;
+    }
+    return true;
+  }
+
   function selectedMarkId(show: Show): string {
     const selected = editorState.selection.kind === 'mark' ? editorState.selection.id : markSelect.value;
     if (show.marks.some((mark) => mark.id === selected)) return selected;
@@ -526,21 +590,30 @@ function mount(app: HTMLElement): void {
       moveTargetSelect.value = pendingMoveTarget && show.marks.some((item) => item.id === pendingMoveTarget) ? pendingMoveTarget : move.toMarkId;
     }
 
-    if (dirtyControls.has(newMoveRoleSelect) && pendingNewMoveRole && show.roles.some((item) => item.id === pendingNewMoveRole)) {
-      newMoveRoleSelect.value = pendingNewMoveRole;
-    } else if (show.roles.some((item) => item.id === roleId)) {
-      newMoveRoleSelect.value = roleId;
-    }
-    if (dirtyControls.has(newMovePropSelect) && pendingNewMoveProp && show.props.some((item) => item.id === pendingNewMoveProp)) {
-      newMovePropSelect.value = pendingNewMoveProp;
-    } else if (show.props.some((item) => item.id === propId)) {
-      newMovePropSelect.value = propId;
-    }
-    if (dirtyControls.has(newMoveTargetSelect) && pendingNewMoveTarget && show.marks.some((item) => item.id === pendingNewMoveTarget)) {
-      newMoveTargetSelect.value = pendingNewMoveTarget;
-    } else if (show.marks.some((item) => item.id === markId)) {
-      newMoveTargetSelect.value = markId;
-    }
+    restoreDraftSelectValue(
+      newMoveRoleSelect,
+      dirtyControls.has(newMoveRoleSelect),
+      pendingNewMoveRole,
+      Boolean(pendingNewMoveRole && show.roles.some((item) => item.id === pendingNewMoveRole)),
+      show.roles.some((item) => item.id === roleId) ? roleId : '',
+      'role',
+    );
+    restoreDraftSelectValue(
+      newMovePropSelect,
+      dirtyControls.has(newMovePropSelect),
+      pendingNewMoveProp,
+      Boolean(pendingNewMoveProp && show.props.some((item) => item.id === pendingNewMoveProp)),
+      show.props.some((item) => item.id === propId) ? propId : '',
+      'prop',
+    );
+    restoreDraftSelectValue(
+      newMoveTargetSelect,
+      dirtyControls.has(newMoveTargetSelect),
+      pendingNewMoveTarget,
+      Boolean(pendingNewMoveTarget && show.marks.some((item) => item.id === pendingNewMoveTarget)),
+      show.marks.some((item) => item.id === markId) ? markId : '',
+      'mark',
+    );
 
     applyMarkButton.disabled = !mark;
     removeMarkButton.disabled = !mark;
@@ -675,10 +748,19 @@ function mount(app: HTMLElement): void {
     const propName = propNameInput.value;
     const presetMarkId = presetSelect.value;
     if (!propId) return;
-    dirtyControls.delete(propNameInput);
-    dirtyControls.delete(presetSelect);
-    const renamed = dispatch({ type: 'rename-prop', id: propId, name: propName });
-    if (renamed) dispatch({ type: 'set-preset', id: propId, presetMarkId });
+    const currentProp = currentShow().props.find((prop) => prop.id === propId);
+    if (!currentProp) return;
+    submitPropEdit({
+      propId,
+      currentPresetMarkId: currentProp.presetMarkId,
+      name: propName,
+      presetMarkId,
+      validate: validateEdits,
+      dispatch,
+      dirtyControls,
+      nameControl: propNameInput,
+      presetControl: presetSelect,
+    });
   });
 
   addPropButton.addEventListener('click', () => {
