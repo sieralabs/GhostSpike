@@ -22,7 +22,7 @@
  *   in every display and input mode. Imports only schema.ts.
  */
 
-import { notImplemented } from './schema';
+import { notImplemented, positionsAfter, positionsBefore } from './schema';
 import type { Attempt, CueId, MarkId, MoveId, PropId, RoleId, Show } from './schema';
 
 export interface MoveResult {
@@ -74,17 +74,41 @@ export interface Ghost {
 
 /** Packet 5. */
 export function scoreAttempt(show: Show, attempt: Attempt): AttemptResult {
-  return notImplemented('scoreAttempt', 5);
+  const cue = show.cues.find((item) => item.id === attempt.cueId);
+  if (!cue) return { roleId: attempt.roleId, cueId: attempt.cueId, attemptNo: attempt.attemptNo, moves: [], strays: [] };
+
+  const before = positionsBefore(show, cue.id);
+  const after = positionsAfter(show, cue.id);
+  const ended = new Map<PropId, MarkId>();
+  for (const placement of attempt.placements) ended.set(placement.propId, placement.markId);
+
+  const asked = new Set(attempt.askedMoveIds);
+  const moves = cue.moves.filter((move) => asked.has(move.id)).map((move) => {
+    const originMarkId = before.get(move.propId) ?? move.toMarkId;
+    const endMarkId = ended.get(move.propId) ?? originMarkId;
+    const verdict = endMarkId === move.toMarkId ? 'correct' : endMarkId === originMarkId ? 'missed' : 'wrong-mark';
+    return { moveId: move.id, propId: move.propId, targetMarkId: move.toMarkId, endMarkId, verdict } as const;
+  });
+
+  const askedProps = new Set(moves.map((move) => move.propId));
+  const strays = [...ended.entries()].flatMap(([propId, endMarkId]) => {
+    if (askedProps.has(propId) || !show.props.some((prop) => prop.id === propId)) return [];
+    const belongsMarkId = after.get(propId);
+    if (!belongsMarkId) return [];
+    return [{ propId, endMarkId, belongsMarkId, verdict: 'wrong-prop' as const }];
+  });
+
+  return { roleId: attempt.roleId, cueId: attempt.cueId, attemptNo: attempt.attemptNo, moves, strays };
 }
 
 /** Packet 5. */
 export function missedMoveIds(result: AttemptResult): readonly MoveId[] {
-  return notImplemented('missedMoveIds', 5);
+  return result.moves.filter((move) => move.verdict !== 'correct').map((move) => move.moveId);
 }
 
 /** Packet 5. */
 export function recordResult(book: ScoreBook, result: AttemptResult): ScoreBook {
-  return notImplemented('recordResult', 5);
+  return { results: [...book.results, result] };
 }
 
 /** Packet 6. */

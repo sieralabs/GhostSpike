@@ -6,6 +6,8 @@ import sample from '../fixtures/wren-halt.show.json';
 import { applyEdit, fromShow, toShow } from '../src/editor';
 import { sceneOf, startRehearsal, step } from '../src/rehearsal';
 import type { RehearsalAction, RehearsalState } from '../src/rehearsal';
+import { EMPTY_SCORE_BOOK, missedMoveIds, recordResult, scoreAttempt } from '../src/score';
+import type { AttemptResult } from '../src/score';
 import type { PropId, MarkId, Show } from '../src/schema';
 
 const show: Show = sample;
@@ -22,21 +24,45 @@ function finishPreview(state: RehearsalState): RehearsalState {
   return current;
 }
 
-function chooseTrack(roleId: 'deck-left' | 'deck-right'): RehearsalState {
-  return finishPreview(stepped(startRehearsal(show), { type: 'choose-track', roleId }));
+function chooseTrack(roleId: 'deck-left' | 'deck-right', rehearsalShow: Show = show): RehearsalState {
+  return finishPreview(stepped(startRehearsal(rehearsalShow), { type: 'choose-track', roleId }));
 }
 
 function positionsByProp(state: RehearsalState): Map<PropId, MarkId> {
   return new Map(sceneOf(state).positions.map((placement) => [placement.propId, placement.markId]));
 }
 
+function performAskedCorrectly(state: RehearsalState): RehearsalState {
+  if (state.phase !== 'blackout') throw new Error('expected blackout');
+  const cue = state.show.cues[state.cueIndex];
+  if (!cue) throw new Error('missing cue');
+  let current: RehearsalState = state;
+  const asked = new Set(state.attempt.askedMoveIds);
+  for (const move of cue.moves) {
+    if (asked.has(move.id)) current = stepped(current, { type: 'place', propId: move.propId, markId: move.toMarkId });
+  }
+  return current;
+}
+
+function judge(state: RehearsalState): { state: RehearsalState; result: AttemptResult } {
+  if (state.phase !== 'blackout') throw new Error('expected blackout before judging');
+  const result = scoreAttempt(state.show, state.attempt);
+  return { state: stepped(state, { type: 'lights-up', missedMoveIds: missedMoveIds(result) }), result };
+}
+
 function reachBlackout(roleId: 'deck-left' | 'deck-right', cueIndex: number): RehearsalState {
   let state = chooseTrack(roleId);
   for (let index = 0; index < cueIndex; index += 1) {
-    state = stepped(state, { type: 'lights-up', missedMoveIds: [] });
+    state = judge(performAskedCorrectly(state)).state;
     state = stepped(state, { type: 'next-cue' });
   }
   return state;
+}
+
+function shiftTwoWithStoolMissed(): { state: RehearsalState; result: AttemptResult } {
+  let state = reachBlackout('deck-right', 1);
+  state = stepped(state, { type: 'place', propId: 'birdcage', markId: 'pt-sr' });
+  return judge(state);
 }
 
 describe('rehearsal flow', () => {
@@ -85,8 +111,9 @@ describe('rehearsal flow', () => {
   });
 
   it('4.5 lights up carries out other tracks moves while leaving placements where they were set', () => {
-    let state = chooseTrack('deck-left');
-    state = stepped(state, { type: 'lights-up', missedMoveIds: ['s1-suitcase'] });
+    const judged = judge(chooseTrack('deck-left'));
+    expect(judged.result.moves[0]?.verdict).toBe('missed');
+    const state = judged.state;
     expect(state.phase).toBe('lights-up');
     const positions = positionsByProp(state);
     expect(positions.get('suitcase')).toBe('pt-sl');
@@ -97,7 +124,7 @@ describe('rehearsal flow', () => {
   it('4.5 lights up carries out another track move even when its prop was moved as a stray', () => {
     let state = chooseTrack('deck-left');
     state = stepped(state, { type: 'place', propId: 'umbrella', markId: 'a' });
-    state = stepped(state, { type: 'lights-up', missedMoveIds: ['s1-suitcase'] });
+    state = judge(state).state;
     expect(positionsByProp(state).get('umbrella')).toBe('c');
   });
 
@@ -113,9 +140,9 @@ describe('rehearsal flow', () => {
 
 describe('retry only the missed move', () => {
   it('7.1 Deck Right, Shift 2: one of two moves missed, the retry asks for that move only', () => {
-    let state = reachBlackout('deck-right', 1);
-    state = stepped(state, { type: 'lights-up', missedMoveIds: ['s2-stool'] });
-    state = stepped(state, { type: 'retry' });
+    const judged = shiftTwoWithStoolMissed();
+    expect(missedMoveIds(judged.result)).toEqual(['s2-stool']);
+    const state = stepped(judged.state, { type: 'retry' });
     expect(state.phase).toBe('blackout');
     if (state.phase !== 'blackout') return;
     expect(state.attempt.attemptNo).toBe(2);
@@ -124,9 +151,7 @@ describe('retry only the missed move', () => {
   });
 
   it('7.2 during the retry the correct prop stays on its mark and only the asked prop can be placed', () => {
-    let state = reachBlackout('deck-right', 1);
-    state = stepped(state, { type: 'lights-up', missedMoveIds: ['s2-stool'] });
-    state = stepped(state, { type: 'retry' });
+    let state = stepped(shiftTwoWithStoolMissed().state, { type: 'retry' });
     expect(positionsByProp(state).get('birdcage')).toBe('pt-sr');
 
     const before = state;
@@ -138,19 +163,30 @@ describe('retry only the missed move', () => {
   });
 
   it('7.2 a retried prop starts again from where it stood before the cue', () => {
-    let state = reachBlackout('deck-right', 1);
-    state = stepped(state, { type: 'lights-up', missedMoveIds: ['s2-stool'] });
-    state = stepped(state, { type: 'retry' });
+    const state = stepped(shiftTwoWithStoolMissed().state, { type: 'retry' });
     expect(positionsByProp(state).get('stool')).toBe('f');
   });
 
-  it.todo('7.3 a correct retry appends a second result and leaves the first attempt unchanged');
+  it('7.3 a correct retry appends a second result and leaves the first attempt unchanged', () => {
+    const first = shiftTwoWithStoolMissed();
+    let book = recordResult(EMPTY_SCORE_BOOK, first.result);
+    let state = stepped(first.state, { type: 'retry' });
+    state = stepped(state, { type: 'place', propId: 'stool', markId: 'a' });
+    const second = judge(state);
+    expect(second.result.moves).toEqual([
+      { moveId: 's2-stool', propId: 'stool', targetMarkId: 'a', endMarkId: 'a', verdict: 'correct' },
+    ]);
+    book = recordResult(book, second.result);
+    expect(book.results).toHaveLength(2);
+    expect(book.results[0]).toEqual(first.result);
+    expect(book.results[0]?.attemptNo).toBe(1);
+    expect(book.results[1]?.attemptNo).toBe(2);
+  });
 
   it('7.4 after a correct retry the next cue starts in blackout', () => {
-    let state = reachBlackout('deck-right', 1);
-    state = stepped(state, { type: 'lights-up', missedMoveIds: ['s2-stool'] });
-    state = stepped(state, { type: 'retry' });
-    state = stepped(state, { type: 'lights-up', missedMoveIds: [] });
+    let state = stepped(shiftTwoWithStoolMissed().state, { type: 'retry' });
+    state = stepped(state, { type: 'place', propId: 'stool', markId: 'a' });
+    state = judge(state).state;
     state = stepped(state, { type: 'next-cue' });
     expect(state.phase).toBe('blackout');
     if (state.phase !== 'blackout') return;
@@ -160,5 +196,18 @@ describe('retry only the missed move', () => {
     expect(sceneOf(state).lights).toBe('blackout');
   });
 
-  it.todo('3.2 after changing the Shift 1 suitcase target to G, G counts and D is wrong-mark');
+  it('3.2 after changing the Shift 1 suitcase target to G, G counts and D is wrong-mark', () => {
+    const edit = applyEdit(fromShow(show), { type: 'set-move-target', id: 's1-suitcase', toMarkId: 'g' });
+    expect(edit.ok).toBe(true);
+    if (!edit.ok) throw new Error('expected valid retarget');
+    const editedShow = toShow(edit.state);
+
+    let correctRun = chooseTrack('deck-left', editedShow);
+    correctRun = stepped(correctRun, { type: 'place', propId: 'suitcase', markId: 'g' });
+    expect(judge(correctRun).result.moves[0]?.verdict).toBe('correct');
+
+    let oldTargetRun = chooseTrack('deck-left', editedShow);
+    oldTargetRun = stepped(oldTargetRun, { type: 'place', propId: 'suitcase', markId: 'd' });
+    expect(judge(oldTargetRun).result.moves[0]?.verdict).toBe('wrong-mark');
+  });
 });
