@@ -275,7 +275,10 @@ export function applyEdit(state: EditorState, edit: Edit): EditResult {
       }
       const props = replaceItem(show.props, edit.id, (prop) => ({ ...prop, presetMarkId: edit.presetMarkId }));
       if (!props) return refuse(`unknown prop ${JSON.stringify(edit.id)}`);
-      return ok({ ...state, show: { ...show, props } });
+      const nextShow = { ...show, props };
+      const invalidTimeline = timelineRefusal(nextShow);
+      if (invalidTimeline) return refuse(invalidTimeline);
+      return ok({ ...state, show: nextShow });
     }
 
     case 'remove-prop': {

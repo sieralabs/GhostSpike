@@ -106,6 +106,12 @@ describe('editor round trip', () => {
     if (!preset.ok) expect(preset.reason).toContain('nowhere');
   });
 
+  it('refuses a preset that would make the first move a no-op', () => {
+    const result = applyEdit(fromShow(show), { type: 'set-preset', id: 'suitcase', presetMarkId: 'd' });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.reason).toContain('shift-1');
+  });
+
   it('3.1 nextId and add edits are deterministic: the same edits give the same show', () => {
     const build = (): EditorState => {
       let state = fromShow(show);
