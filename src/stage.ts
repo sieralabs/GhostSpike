@@ -330,7 +330,8 @@ export function renderStage(svg: SVGSVGElement, view: StageView, mode: DisplayMo
         fill: palette.chipFill,
         stroke: palette.chipStroke,
         'stroke-width': 1.4,
-        'pointer-events': 'none',
+        // The chip belongs to its mark: a click on it selects the mark, never adds one.
+        'pointer-events': 'all',
       }),
       textNode(mark.label, { x: 0, y: MARK_CHIP_Y + MARK_FONT * 0.36, fill: palette.chipText, 'font-size': MARK_FONT, 'font-weight': 700, 'text-anchor': 'middle', 'letter-spacing': 0.5 }),
     );

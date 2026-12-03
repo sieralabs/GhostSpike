@@ -661,9 +661,9 @@ function mount(app: HTMLElement): void {
     const before = rehearsalState.phase;
     rehearsalState = next;
     if (action.type === 'place') sound.play('place');
+    if (action.type === 'next-cue') sound.play('card');
     if (next.phase === 'blackout' && before !== 'blackout') sound.play('blackout');
     else if (next.phase === 'complete' && before !== 'complete') sound.play('win');
-    else if (action.type === 'next-cue') sound.play('card');
     if (rehearsalState.phase !== 'blackout') pickedPropId = null;
     update();
     return true;

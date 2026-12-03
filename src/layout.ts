@@ -4,7 +4,8 @@
  * Contract:
  * - layoutStage(show, positions, ghosts) is pure. Each mark keeps its tape
  *   label in a chip below its cross. Props on the mark stack above the
- *   cross (below the chip when the stage edge leaves no room), and a ghost
+ *   cross, then below the chip, then in extra columns, so every slot stays
+ *   inside the stage (stackCenters). A ghost
  *   takes the next slot of the stack on the mark where its prop belongs.
  *   Every prop and ghost gets a name pill beside it, flipped to the left
  *   near the stage-left edge, so no name covers a mark's cross or label.
@@ -63,6 +64,32 @@ export function boxesOverlap(a: Box, b: Box): boolean {
   return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 }
 
+function clamp(value: number, low: number, high: number): number {
+  return high < low ? (low + high) / 2 : Math.min(high, Math.max(low, value));
+}
+
+/**
+ * Slot centres for a stack of `count` items on a mark, all inside the stage.
+ * Slots fill above the cross first, then below the tape label, then wrap
+ * into further columns beside the mark.
+ */
+export function stackCenters(origin: Point, count: number, width: number, depth: number): readonly Point[] {
+  const top = 14;
+  const bottom = depth - 14;
+  const above = Math.max(0, Math.floor((origin.y - SLOT_START - top) / SLOT_STEP) + 1);
+  const below = Math.max(0, Math.floor((bottom - origin.y - SLOT_BELOW) / SLOT_STEP) + 1);
+  const perColumn = Math.max(1, above + below);
+  const centers: Point[] = [];
+  for (let slot = 0; slot < count; slot += 1) {
+    const column = Math.floor(slot / perColumn);
+    const row = slot % perColumn;
+    const shift = column === 0 ? 0 : (column % 2 === 1 ? -1 : 1) * Math.ceil(column / 2) * SLOT_STEP * 1.4;
+    const y = above + below === 0 ? origin.y : row < above ? origin.y - SLOT_START - row * SLOT_STEP : origin.y + SLOT_BELOW + (row - above) * SLOT_STEP;
+    centers.push({ x: clamp(origin.x + shift, top, width - top), y: clamp(y, top, bottom) });
+  }
+  return centers;
+}
+
 /** Where each prop and ghost on a mark is drawn, and where its name pill goes. */
 export function layoutStage(show: Show, positions: readonly Placement[], ghosts: readonly Ghost[] = []): StageLayout {
   const marksById = new Map(show.marks.map((mark) => [mark.id, mark]));
@@ -88,12 +115,10 @@ export function layoutStage(show: Show, positions: readonly Placement[], ghosts:
   for (const [markId, stack] of stacks) {
     const mark = marksById.get(markId);
     if (!mark) continue;
-    const { x, y } = mark.position;
-    const fitsAbove = y - SLOT_START - (stack.length - 1) * SLOT_STEP >= 14;
+    const centers = stackCenters(mark.position, stack.length, show.stage.width, show.stage.depth);
     stack.forEach((entry, slot) => {
-      const center = fitsAbove
-        ? { x, y: y - SLOT_START - slot * SLOT_STEP }
-        : { x, y: y + SLOT_BELOW + slot * SLOT_STEP };
+      const center = centers[slot] ?? mark.position;
+      const { x } = center;
       const width = textWidth(entry.name, PILL_FONT) + 20;
       const labelSide = x + PILL_GAP + width <= show.stage.width - 4 ? 'right' : 'left';
       const label = {

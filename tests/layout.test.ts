@@ -2,7 +2,7 @@
 // tape label, the flaw where "Empty birdcage" sat on top of "A".
 import { describe, expect, it } from 'vitest';
 import sample from '../fixtures/wren-halt.show.json';
-import { boxesOverlap, layoutStage, markLabelBox } from '../src/layout';
+import { boxesOverlap, layoutStage, markLabelBox, stackCenters } from '../src/layout';
 import type { Box } from '../src/layout';
 import type { Placement, Show } from '../src/schema';
 import type { Ghost } from '../src/score';
@@ -60,5 +60,18 @@ describe('stage label layout', () => {
     const slot = layoutStage(show, presets).props.get('suitcase');
     expect(slot?.labelSide).toBe('left');
     expect(slot && slot.label.x + slot.label.width <= show.stage.width).toBe(true);
+  });
+
+  it('keeps every slot of a tall stack inside the stage', () => {
+    for (const origin of [{ x: 600, y: 300 }, { x: 20, y: 20 }, { x: 1180, y: 680 }]) {
+      const centers = stackCenters(origin, 14, 1200, 600);
+      expect(centers).toHaveLength(14);
+      for (const center of centers) {
+        expect(center.x).toBeGreaterThanOrEqual(0);
+        expect(center.x).toBeLessThanOrEqual(1200);
+        expect(center.y).toBeGreaterThanOrEqual(0);
+        expect(center.y).toBeLessThanOrEqual(600);
+      }
+    }
   });
 });
