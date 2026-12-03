@@ -62,7 +62,7 @@ performance.
 | Keyboard, bright mode and reduced motion | Done |
 | Local import/export | Done |
 | Printable cue card | Done |
-| Hosted no-login URL | GitHub Pages deployment is prepared for the static `dist/` build |
+| Hosted no-login URL | Done: https://sieralabs.github.io/GhostSpike/ |
 
 ## Architecture
 
