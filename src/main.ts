@@ -581,9 +581,9 @@ function mount(app: HTMLElement): void {
 
     const pendingPreset = dirtyControls.has(presetSelect) ? presetSelect.value : null;
     const pendingMoveTarget = dirtyControls.has(moveTargetSelect) ? moveTargetSelect.value : null;
-    const pendingNewMoveRole = dirtyControls.has(newMoveRoleSelect) ? newMoveRoleSelect.value : null;
-    const pendingNewMoveProp = dirtyControls.has(newMovePropSelect) ? newMovePropSelect.value : null;
-    const pendingNewMoveTarget = dirtyControls.has(newMoveTargetSelect) ? newMoveTargetSelect.value : null;
+    const pendingNewMoveRole = newMoveRoleSelect.value || null;
+    const pendingNewMoveProp = newMovePropSelect.value || null;
+    const pendingNewMoveTarget = newMoveTargetSelect.value || null;
 
     rebuildMarkOptions(show, markId);
     rebuildPropOptions(show, propId);

@@ -179,9 +179,8 @@ function timelineViolations(show: Show, propIds: readonly PropId[]): string[] {
 }
 
 function timelineRefusal(show: Show, nextShow: Show, propIds: readonly PropId[]): string | null {
-  const beforeCount = timelineViolations(show, propIds).length;
-  const violations = timelineViolations(nextShow, propIds);
-  return violations.length > beforeCount ? (violations[0] ?? null) : null;
+  const before = new Set(timelineViolations(show, propIds));
+  return timelineViolations(nextShow, propIds).find((violation) => !before.has(violation)) ?? null;
 }
 
 function selectionExists(show: Show, selection: Selection): boolean {
