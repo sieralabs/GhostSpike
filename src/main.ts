@@ -201,7 +201,7 @@ function mount(app: HTMLElement): void {
   let lastCueControlId = '';
   let lastMoveControlId = '';
   let selectedRoleId = '';
-  let resetNewMoveDraft = true;
+  let newMoveDraftActive = false;
   const mode = { bright: false, reducedMotion: false } as const;
 
   const page = element('div');
@@ -535,7 +535,7 @@ function mount(app: HTMLElement): void {
       select.removeAttribute('data-removed-draft');
     }
     newMoveNoteInput.value = '';
-    resetNewMoveDraft = true;
+    newMoveDraftActive = false;
   }
 
   function update(): void {
@@ -618,7 +618,7 @@ function mount(app: HTMLElement): void {
 
     restoreDraftSelectValue(
       newMoveRoleSelect,
-      !resetNewMoveDraft || dirtyControls.has(newMoveRoleSelect),
+      newMoveDraftActive,
       pendingNewMoveRole,
       Boolean(pendingNewMoveRole && show.roles.some((item) => item.id === pendingNewMoveRole)),
       show.roles.some((item) => item.id === roleId) ? roleId : '',
@@ -626,7 +626,7 @@ function mount(app: HTMLElement): void {
     );
     restoreDraftSelectValue(
       newMovePropSelect,
-      !resetNewMoveDraft || dirtyControls.has(newMovePropSelect),
+      newMoveDraftActive,
       pendingNewMoveProp,
       Boolean(pendingNewMoveProp && show.props.some((item) => item.id === pendingNewMoveProp)),
       show.props.some((item) => item.id === propId) ? propId : '',
@@ -634,14 +634,12 @@ function mount(app: HTMLElement): void {
     );
     restoreDraftSelectValue(
       newMoveTargetSelect,
-      !resetNewMoveDraft || dirtyControls.has(newMoveTargetSelect),
+      newMoveDraftActive,
       pendingNewMoveTarget,
       Boolean(pendingNewMoveTarget && show.marks.some((item) => item.id === pendingNewMoveTarget)),
       show.marks.some((item) => item.id === markId) ? markId : '',
       'mark',
     );
-    resetNewMoveDraft = false;
-
     applyMarkButton.disabled = !mark;
     removeMarkButton.disabled = !mark;
     markLabelInput.disabled = !mark;
@@ -730,12 +728,22 @@ function mount(app: HTMLElement): void {
   for (const input of [titleInput, markLabelInput, markNameInput, propNameInput, roleNameInput, cueLabelInput, cueStandbyInput, moveNoteInput]) {
     input.addEventListener('input', () => dirtyControls.add(input));
   }
-  for (const select of [presetSelect, moveTargetSelect, newMoveRoleSelect, newMovePropSelect, newMoveTargetSelect]) {
+  for (const select of [presetSelect, moveTargetSelect]) {
     select.addEventListener('change', () => {
       dirtyControls.add(select);
       select.removeAttribute('data-removed-draft');
     });
   }
+  for (const select of [newMoveRoleSelect, newMovePropSelect, newMoveTargetSelect]) {
+    select.addEventListener('change', () => {
+      newMoveDraftActive = true;
+      dirtyControls.add(select);
+      select.removeAttribute('data-removed-draft');
+    });
+  }
+  newMoveNoteInput.addEventListener('input', () => {
+    newMoveDraftActive = true;
+  });
 
   titleForm.addEventListener('submit', (event) => {
     event.preventDefault();
