@@ -51,6 +51,11 @@ describe('page layout', () => {
     expect(rule('body')).toMatch(/overflow-x:\s*clip/);
   });
 
+  it('restores page scrolling on short windows so the stage is never clipped', () => {
+    expect(APP_STYLES).toMatch(/max-height:\s*500px\)[\s\S]*?\.editor-page\s*\{[^}]*height:\s*auto/);
+    expect(APP_STYLES).toMatch(/max-height:\s*500px\)[\s\S]*?\.panel\s*\{[^}]*overflow-y:\s*visible/);
+  });
+
   it('stacks the columns on narrow screens and restores page scrolling', () => {
     expect(APP_STYLES).toMatch(/max-width:\s*1100px\)\s*\{\s*\.editor-layout\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\);/);
     expect(APP_STYLES).toMatch(/max-width:\s*1100px\)[\s\S]*?\.editor-page\s*\{[^}]*height:\s*auto/);

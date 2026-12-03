@@ -14,10 +14,12 @@
  *   scroll): the stage sits in the left column of a two-column grid, centred
  *   in the space left of the control panel, and the panel scrolls on its own
  *   so the stage stays fully in view. Below 1100px everything stacks and the
- *   page scrolls normally. The stage is sized to fit the viewport under the
- *   header (--chrome), never narrower than 20rem. Nothing is sticky except
- *   the header. The scrollbar gutter is reserved on both edges so the centre
- *   never jumps and stays the window centre.
+ *   page scrolls normally, and below 500px of height the shell gives way to
+ *   page scrolling too, so a short window never clips the stage. The stage
+ *   is sized to fit the viewport under the header (--chrome), never narrower
+ *   than 20rem. Nothing is sticky except the header. The scrollbar gutter
+ *   is reserved on both edges so the centre never jumps and stays the window
+ *   centre.
  * - Pure data: no DOM access and no imports. main.ts adds it to the page.
  */
 
@@ -236,5 +238,9 @@ export const APP_STYLES = `
     .editor-header { grid-template-columns: 1fr; }
     .title-form { justify-self: stretch; width: 100%; }
     .toolbar { justify-content: start; }
+  }
+  @media (max-height: 500px) {
+    .editor-page { height: auto; overflow: visible; }
+    .panel { overflow-y: visible; }
   }
 `;
