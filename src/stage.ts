@@ -3,25 +3,37 @@
  *
  * Contract:
  * - renderStage(svg, view, mode) draws marks, props, ghosts, correction
- *   trails and the blackout from a StageView. It keeps no state of its own;
- *   call it again with a new view to redraw.
+ *   trails and the blackout from a StageView, over the theatre scenery from
+ *   scenery.ts. The scenery group is kept while its key is unchanged, so
+ *   its animations run on; everything else is redrawn on each call.
+ * - Where each prop, ghost and name pill sits comes from layoutStage in
+ *   layout.ts: tape label below each mark's cross, props stacked above it,
+ *   a ghost in the next slot, so names never cover a mark.
+ * - A ghost is a translucent sheet figure on the mark where its prop
+ *   belongs, joined to the misplaced prop by a labelled, numbered trail.
+ *   The misplaced prop stays where it was set and is ringed.
+ * - A prop that changes mark glides from where it was drawn, unless
+ *   reduced motion is on. This reads only the previous drawing.
  * - Every rehearsal intent carries IDs only ("pick up the suitcase", "set it
  *   on mark d"). A placement is the mark element the user activates, by
- *   pointer or keyboard. Nothing snaps to the nearest mark, so visual
+ *   pointer or keyboard. Nothing is resolved from a screen point, so visual
  *   proximity can never choose an answer.
  * - Pointer and keyboard produce the same intents. DisplayMode (dark or
  *   bright blackout, motion or reduced motion) changes painting only.
  * - Show text is written with textContent, never parsed as HTML: an
  *   imported show file is untrusted input.
- * - Reads Mark.position to draw and never judges. Imports schema.ts and the
- *   Ghost type from score.ts.
+ * - Reads Mark.position to draw and never judges. Imports schema.ts, the
+ *   Ghost type from score.ts, layout.ts and scenery.ts.
  */
 
 import type { MarkId, Placement, Point, PropId, Show } from './schema';
 import type { Ghost } from './score';
+import { layoutStage, markLabelBox, MARK_CHIP_Y, MARK_FONT, PILL_FONT } from './layout';
+import type { Box } from './layout';
+import { ghostFigure, renderScenery, sceneryKey, stageViewBox } from './scenery';
 
 export interface DisplayMode {
-  /** Paints the blackout as a bright, high-contrast stage. Answers stay hidden. */
+  /** Paints the blackout as a bright, high-contrast stage and drops decorative effects. Answers stay hidden. */
   readonly bright: boolean;
   /** Replaces movement with instant steps. */
   readonly reducedMotion: boolean;
@@ -51,17 +63,6 @@ export type StageIntent =
   | { readonly type: 'add-mark'; readonly position: Point };
 
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
-const PROP_OFFSETS: readonly Point[] = [
-  { x: 0, y: 0 },
-  { x: 44, y: 0 },
-  { x: -44, y: 0 },
-  { x: 0, y: 44 },
-  { x: 0, y: -44 },
-  { x: 44, y: 44 },
-  { x: -44, y: 44 },
-  { x: 44, y: -44 },
-  { x: -44, y: -44 },
-];
 
 const MARKER_RADIUS = 13;
 const MARKER_SPACING = 24;
@@ -127,280 +128,316 @@ export function correctionMarkerPositions(anchors: readonly Point[], width: numb
   });
 }
 
-function svgElement<K extends keyof SVGElementTagNameMap>(tag: K): SVGElementTagNameMap[K] {
-  return document.createElementNS(SVG_NAMESPACE, tag) as SVGElementTagNameMap[K];
-}
+type Attributes = Readonly<Record<string, string | number>>;
 
-function setText(node: SVGTextElement, text: string, x: number, y: number): SVGTextElement {
-  node.setAttribute('x', String(x));
-  node.setAttribute('y', String(y));
-  node.textContent = text;
+function svgElement<K extends keyof SVGElementTagNameMap>(tag: K, attributes: Attributes = {}): SVGElementTagNameMap[K] {
+  const node = document.createElementNS(SVG_NAMESPACE, tag) as SVGElementTagNameMap[K];
+  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, String(value));
   return node;
 }
 
-function addPlanLabel(parent: SVGGElement, text: string, x: number, y: number, fill: string, size = 16): void {
-  const label = setText(svgElement('text'), text, x, y);
-  label.setAttribute('fill', fill);
-  label.setAttribute('font-size', String(size));
-  label.setAttribute('text-anchor', 'middle');
-  label.setAttribute('pointer-events', 'none');
-  parent.append(label);
-}
-
-function propOffset(index: number): Point {
-  if (index === 0) return { x: 0, y: 0 };
-  const shifted = index - 1;
-  const outer = PROP_OFFSETS.length - 1;
-  const base = PROP_OFFSETS[(shifted % outer) + 1] ?? { x: 0, y: 0 };
-  const scale = Math.floor(shifted / outer) + 1;
-  return { x: base.x * scale, y: base.y * scale };
+function textNode(text: string, attributes: Attributes): SVGTextElement {
+  const node = svgElement('text', { 'pointer-events': 'none', ...attributes });
+  node.textContent = text;
+  return node;
 }
 
 function pointTransform(x: number, y: number): string {
   return `translate(${x} ${y})`;
 }
 
+interface Palette {
+  readonly planLabel: string;
+  readonly tape: string;
+  readonly chipFill: string;
+  readonly chipStroke: string;
+  readonly chipText: string;
+  readonly pillFill: string;
+  readonly pillStroke: string;
+  readonly pillText: string;
+  readonly tokenFill: string;
+  readonly tokenStroke: string;
+}
+
+function paletteFor(lights: StageView['lights'], mode: DisplayMode): Palette {
+  if (lights === 'blackout' && mode.bright) {
+    return {
+      planLabel: '#1f2933',
+      tape: '#111827',
+      chipFill: '#ffffff',
+      chipStroke: '#111827',
+      chipText: '#111827',
+      pillFill: '#ffffff',
+      pillStroke: '#111827',
+      pillText: '#111827',
+      tokenFill: '#b7791f',
+      tokenStroke: '#111827',
+    };
+  }
+  if (lights === 'blackout') {
+    // Glow tape: the only marks a deck crew can see in a real blackout.
+    return {
+      planLabel: '#6f7c9c',
+      tape: '#9dffc8',
+      chipFill: 'rgba(3, 10, 8, 0.92)',
+      chipStroke: '#4fd18e',
+      chipText: '#d6ffe6',
+      pillFill: 'rgba(6, 8, 14, 0.9)',
+      pillStroke: '#3b4766',
+      pillText: '#e8ecf7',
+      tokenFill: '#b98a3e',
+      tokenStroke: '#0b0b10',
+    };
+  }
+  return {
+    planLabel: '#d9c7a6',
+    tape: '#fbf4e4',
+    chipFill: 'rgba(14, 9, 16, 0.9)',
+    chipStroke: '#e8b15a',
+    chipText: '#fbf4e4',
+    pillFill: 'rgba(14, 9, 16, 0.86)',
+    pillStroke: '#6b4a2e',
+    pillText: '#fbf4e4',
+    tokenFill: '#e0a94a',
+    tokenStroke: '#2a1608',
+  };
+}
+
+function pill(parent: SVGGElement, box: Box, origin: Point, text: string, fill: string, stroke: string, color: string, extra: Attributes = {}): void {
+  const x = box.x - origin.x;
+  const y = box.y - origin.y;
+  parent.append(
+    svgElement('rect', { x, y, width: box.width, height: box.height, rx: box.height / 2, fill, stroke, 'stroke-width': 1.2, ...extra }),
+    textNode(text, {
+      x: x + box.width / 2,
+      y: y + box.height / 2 + PILL_FONT * 0.36,
+      'text-anchor': 'middle',
+      'font-size': PILL_FONT,
+      'font-weight': 600,
+      fill: color,
+    }),
+  );
+}
+
+function quadraticPath(from: Point, to: Point): { readonly d: string; readonly middle: Point } {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const length = Math.hypot(dx, dy) || 1;
+  const bend = Math.min(80, length * 0.2);
+  const control = { x: (from.x + to.x) / 2 - (dy / length) * bend, y: (from.y + to.y) / 2 + (dx / length) * bend };
+  return {
+    d: `M ${from.x} ${from.y} Q ${control.x} ${control.y} ${to.x} ${to.y}`,
+    middle: { x: (from.x + 2 * control.x + to.x) / 4, y: (from.y + 2 * control.y + to.y) / 4 },
+  };
+}
+
+/** Where each prop was drawn last time, so a prop that changes mark can glide. */
+function previousProps(svg: SVGSVGElement): Map<string, { readonly markId: string; readonly x: number; readonly y: number }> {
+  const previous = new Map<string, { readonly markId: string; readonly x: number; readonly y: number }>();
+  for (const node of svg.querySelectorAll('[data-prop-id]')) {
+    const propId = node.getAttribute('data-prop-id');
+    const markId = node.getAttribute('data-on-mark');
+    const x = Number(node.getAttribute('data-x'));
+    const y = Number(node.getAttribute('data-y'));
+    if (propId && markId && Number.isFinite(x) && Number.isFinite(y)) previous.set(propId, { markId, x, y });
+  }
+  return previous;
+}
+
+function glide(node: SVGGElement, dx: number, dy: number): void {
+  if (typeof node.animate !== 'function') return;
+  node.animate(
+    [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'translate(0px, 0px)' }],
+    { duration: 520, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+  );
+}
+
 /** Packet 2 (marks and props), packet 6 (ghosts and trails), packet 7 (modes). */
 export function renderStage(svg: SVGSVGElement, view: StageView, mode: DisplayMode): void {
   const { show } = view;
   const { width, depth, wing } = show.stage;
-  const blackout = view.lights === 'blackout';
-  const floorFill = blackout ? (mode.bright ? '#f4f0df' : '#060910') : '#1f2933';
-  const wingFill = blackout ? (mode.bright ? '#ddd6bd' : '#101521') : '#151d26';
-  const line = blackout ? (mode.bright ? '#1f2933' : '#d8e2ef') : '#7d8fa3';
-  const markFill = blackout ? (mode.bright ? '#111827' : '#f8fafc') : '#dbe7f3';
-  const targetStroke = '#facc15';
-  const propFill = '#c084fc';
-  const propStroke = view.selectedPropId ? '#f8fafc' : '#312e81';
+  const palette = paletteFor(view.lights, mode);
+  const previous = previousProps(svg);
 
-  svg.replaceChildren();
-  svg.setAttribute('viewBox', `0 0 ${width} ${depth}`);
+  svg.setAttribute('viewBox', stageViewBox(width, depth));
   svg.setAttribute('role', 'group');
   svg.setAttribute('aria-label', `Ground plan for ${show.title}`);
   svg.setAttribute('data-editable', String(view.editable));
+  svg.setAttribute('data-lights', view.lights);
+  svg.setAttribute('data-motion', mode.reducedMotion ? 'reduced' : 'full');
+  svg.setAttribute('data-bright', String(mode.bright));
 
-  const root = svgElement('g');
+  const sceneryOptions = { width, depth, wing, title: show.title, lights: view.lights, bright: mode.bright, reducedMotion: mode.reducedMotion };
+  const key = sceneryKey(sceneryOptions);
+  const kept = svg.firstElementChild;
+  const scenery = kept?.getAttribute('data-scenery-key') === key ? kept : renderScenery(sceneryOptions);
+  svg.replaceChildren(scenery);
+
+  const root = svgElement('g', { 'data-layer': 'plan' });
   svg.append(root);
 
-  const floor = svgElement('rect');
-  floor.setAttribute('x', '0');
-  floor.setAttribute('y', '0');
-  floor.setAttribute('width', String(width));
-  floor.setAttribute('height', String(depth));
-  floor.setAttribute('fill', wingFill);
-  floor.setAttribute('data-stage-background', 'true');
-  root.append(floor);
+  const plan = svgElement('g', { 'aria-hidden': 'true' });
+  const planLabel = (text: string, x: number, y: number): void => {
+    plan.append(textNode(text, { x, y, fill: palette.planLabel, 'font-size': 13, 'letter-spacing': 2.5, 'text-anchor': 'middle', class: 'gs-plan-label' }));
+  };
+  planLabel('STAGE RIGHT', wing / 2, 30);
+  planLabel('STAGE LEFT', width - wing / 2, 30);
+  planLabel('UPSTAGE', width / 2, 26);
+  planLabel('DOWNSTAGE · AUDIENCE', width / 2, depth - 12);
+  root.append(plan);
 
-  const playingArea = svgElement('rect');
-  playingArea.setAttribute('x', String(wing));
-  playingArea.setAttribute('y', '0');
-  playingArea.setAttribute('width', String(Math.max(0, width - wing * 2)));
-  playingArea.setAttribute('height', String(depth));
-  playingArea.setAttribute('fill', floorFill);
-  playingArea.setAttribute('stroke', line);
-  playingArea.setAttribute('stroke-width', '2');
-  playingArea.setAttribute('data-stage-background', 'true');
-  root.append(playingArea);
-
-  addPlanLabel(root, 'STAGE RIGHT', wing / 2, 32, line, 14);
-  addPlanLabel(root, 'STAGE LEFT', width - wing / 2, 32, line, 14);
-  addPlanLabel(root, 'UPSTAGE', width / 2, 26, line, 13);
-  addPlanLabel(root, 'DOWNSTAGE — AUDIENCE', width / 2, depth - 12, line, 13);
-
+  const layout = layoutStage(show, view.positions, view.ghosts);
+  const marksById = new Map(show.marks.map((mark) => [mark.id, mark]));
   const targetMarkIds = new Set(view.lights === 'up' ? view.revealedTargets.map((target) => target.markId) : []);
-  const marksLayer = svgElement('g');
-  marksLayer.setAttribute('data-layer', 'marks');
-  root.append(marksLayer);
+  const misplaced = new Set(view.ghosts.map((ghost) => ghost.propId));
 
+  const marksLayer = svgElement('g', { 'data-layer': 'marks' });
+  root.append(marksLayer);
   for (const mark of show.marks) {
-    const node = svgElement('g');
-    node.setAttribute('transform', pointTransform(mark.position.x, mark.position.y));
-    node.setAttribute('data-mark-id', mark.id);
-    node.setAttribute('data-x', String(mark.position.x));
-    node.setAttribute('data-y', String(mark.position.y));
-    node.setAttribute('data-label', mark.label);
-    node.setAttribute('data-name', mark.name);
+    const node = svgElement('g', {
+      transform: pointTransform(mark.position.x, mark.position.y),
+      'data-mark-id': mark.id,
+      'data-x': mark.position.x,
+      'data-y': mark.position.y,
+      'data-label': mark.label,
+      'data-name': mark.name,
+      tabindex: 0,
+      role: 'button',
+      'aria-label': `Mark ${mark.label}: ${mark.name}`,
+      class: 'gs-mark',
+    });
     const lifetime = view.markTokens?.get(mark.id);
     if (lifetime) node.setAttribute('data-lifetime', lifetime);
-    node.setAttribute('tabindex', '0');
-    node.setAttribute('role', 'button');
-    node.setAttribute('aria-label', `Mark ${mark.label}: ${mark.name}`);
 
-    const hitArea = svgElement('circle');
-    hitArea.setAttribute('r', '22');
-    hitArea.setAttribute('fill', 'none');
-    hitArea.setAttribute('pointer-events', 'all');
-    node.append(hitArea);
-
+    node.append(svgElement('circle', { r: 22, fill: 'transparent', 'pointer-events': 'all', class: 'gs-hit' }));
     if (targetMarkIds.has(mark.id)) {
-      const target = svgElement('circle');
-      target.setAttribute('r', '24');
-      target.setAttribute('fill', 'none');
-      target.setAttribute('stroke', targetStroke);
-      target.setAttribute('stroke-width', '5');
-      target.setAttribute('opacity', '0.9');
-      node.append(target);
+      node.append(
+        svgElement('circle', { r: 30, fill: 'url(#gs-pool)', 'pointer-events': 'none' }),
+        svgElement('circle', { r: 24, fill: 'none', stroke: '#ffcf5c', 'stroke-width': 4, class: 'gs-target-ring', 'pointer-events': 'none' }),
+      );
     }
-
-    const horizontal = svgElement('line');
-    horizontal.setAttribute('x1', '-10');
-    horizontal.setAttribute('y1', '0');
-    horizontal.setAttribute('x2', '10');
-    horizontal.setAttribute('y2', '0');
-    horizontal.setAttribute('stroke', markFill);
-    horizontal.setAttribute('stroke-width', '4');
-    horizontal.setAttribute('stroke-linecap', 'round');
-    node.append(horizontal);
-
-    const vertical = svgElement('line');
-    vertical.setAttribute('x1', '0');
-    vertical.setAttribute('y1', '-10');
-    vertical.setAttribute('x2', '0');
-    vertical.setAttribute('y2', '10');
-    vertical.setAttribute('stroke', markFill);
-    vertical.setAttribute('stroke-width', '4');
-    vertical.setAttribute('stroke-linecap', 'round');
-    node.append(vertical);
-
-    const label = setText(svgElement('text'), mark.label, 0, 37);
-    label.setAttribute('fill', markFill);
-    label.setAttribute('font-size', '15');
-    label.setAttribute('font-weight', '700');
-    label.setAttribute('text-anchor', 'middle');
-    label.setAttribute('pointer-events', 'none');
-    node.append(label);
+    for (const [x1, y1, x2, y2] of [[-12, 0, 12, 0], [0, -12, 0, 12]] as const) {
+      node.append(svgElement('line', { x1, y1, x2, y2, stroke: palette.tape, 'stroke-width': 5, 'stroke-linecap': 'square', 'pointer-events': 'none' }));
+    }
+    const chip = markLabelBox(mark);
+    node.append(
+      svgElement('rect', {
+        x: chip.x - mark.position.x,
+        y: chip.y - mark.position.y,
+        width: chip.width,
+        height: chip.height,
+        rx: 4,
+        fill: palette.chipFill,
+        stroke: palette.chipStroke,
+        'stroke-width': 1.4,
+        // The chip belongs to its mark: a click on it selects the mark, never adds one.
+        'pointer-events': 'all',
+      }),
+      textNode(mark.label, { x: 0, y: MARK_CHIP_Y + MARK_FONT * 0.36, fill: palette.chipText, 'font-size': MARK_FONT, 'font-weight': 700, 'text-anchor': 'middle', 'letter-spacing': 0.5 }),
+    );
     marksLayer.append(node);
   }
 
-  const positions = new Map(view.positions.map((placement) => [placement.propId, placement.markId]));
-  const marksById = new Map(show.marks.map((mark) => [mark.id, mark]));
-  const propsLayer = svgElement('g');
-  propsLayer.setAttribute('data-layer', 'props');
+  const propsLayer = svgElement('g', { 'data-layer': 'props' });
   root.append(propsLayer);
-
-  const drawnPerMark = new Map<MarkId, number>();
   for (const prop of show.props) {
-    const markId = positions.get(prop.id) ?? prop.presetMarkId;
-    const mark = marksById.get(markId);
-    if (!mark) continue;
-    const index = drawnPerMark.get(markId) ?? 0;
-    drawnPerMark.set(markId, index + 1);
-    const offset = propOffset(index);
-
-    const node = svgElement('g');
-    node.setAttribute('transform', pointTransform(mark.position.x + offset.x, mark.position.y + offset.y));
-    node.setAttribute('data-prop-id', prop.id);
-    node.setAttribute('tabindex', '0');
-    node.setAttribute('role', 'button');
-    node.setAttribute('aria-label', `Prop: ${prop.name}`);
-
-    const hitArea = svgElement('circle');
-    hitArea.setAttribute('r', '20');
-    hitArea.setAttribute('fill', 'none');
-    hitArea.setAttribute('pointer-events', 'all');
-    node.append(hitArea);
-
-    const body = svgElement('circle');
-    body.setAttribute('r', view.selectedPropId === prop.id ? '12' : '10');
-    body.setAttribute('fill', propFill);
-    body.setAttribute('stroke', view.selectedPropId === prop.id ? '#f8fafc' : propStroke);
-    body.setAttribute('stroke-width', view.selectedPropId === prop.id ? '4' : '2');
+    const slot = layout.props.get(prop.id);
+    if (!slot) continue;
+    const selected = view.selectedPropId === prop.id;
+    const node = svgElement('g', {
+      transform: pointTransform(slot.center.x, slot.center.y),
+      'data-prop-id': prop.id,
+      'data-on-mark': slot.markId,
+      'data-x': slot.center.x,
+      'data-y': slot.center.y,
+      tabindex: 0,
+      role: 'button',
+      'aria-label': `Prop: ${prop.name}`,
+      class: selected ? 'gs-prop gs-prop-selected' : 'gs-prop',
+    });
+    const body = svgElement('g', { class: 'gs-prop-body' });
+    body.append(svgElement('circle', { r: 19, fill: 'transparent', 'pointer-events': 'all', class: 'gs-hit' }));
+    if (misplaced.has(prop.id) && view.lights === 'up') {
+      body.append(svgElement('circle', { r: 21, fill: 'none', stroke: '#ff6b81', 'stroke-width': 2.5, 'stroke-dasharray': '5 4', 'pointer-events': 'none' }));
+    }
+    if (selected) body.append(svgElement('circle', { r: 22, fill: 'none', stroke: '#fff7d6', 'stroke-width': 3, class: 'gs-selected-ring', 'pointer-events': 'none' }));
+    const size = selected ? 30 : 26;
+    body.append(
+      svgElement('rect', {
+        x: -size / 2,
+        y: -size / 2,
+        width: size,
+        height: size,
+        rx: 5,
+        fill: palette.tokenFill,
+        stroke: selected ? '#fff7d6' : palette.tokenStroke,
+        'stroke-width': selected ? 3 : 2,
+        'pointer-events': 'none',
+      }),
+      svgElement('path', { d: `M ${-size / 2 + 4} ${-size / 2 + 5} H ${size / 2 - 4}`, stroke: '#fff2cf', 'stroke-width': 2, opacity: 0.55, 'stroke-linecap': 'round', 'pointer-events': 'none' }),
+    );
+    pill(body, slot.label, slot.center, prop.name, palette.pillFill, selected ? '#fff7d6' : palette.pillStroke, palette.pillText, { 'pointer-events': 'all' });
     node.append(body);
-
-    const label = setText(svgElement('text'), prop.name, 0, 31);
-    label.setAttribute('fill', markFill);
-    label.setAttribute('font-size', '11');
-    label.setAttribute('text-anchor', 'middle');
-    label.setAttribute('pointer-events', 'none');
-    node.append(label);
     propsLayer.append(node);
+
+    const before = previous.get(prop.id);
+    if (!mode.reducedMotion && before && before.markId !== slot.markId) glide(body, before.x - slot.center.x, before.y - slot.center.y);
   }
 
-  if (view.ghosts.length > 0) {
-    const defs = svgElement('defs');
-    const marker = svgElement('marker');
-    marker.setAttribute('id', 'ghost-arrowhead');
-    marker.setAttribute('markerWidth', '8');
-    marker.setAttribute('markerHeight', '8');
-    marker.setAttribute('refX', '7');
-    marker.setAttribute('refY', '4');
-    marker.setAttribute('orient', 'auto');
-    const arrow = svgElement('path');
-    arrow.setAttribute('d', 'M 0 0 L 8 4 L 0 8 z');
-    arrow.setAttribute('fill', '#facc15');
-    marker.append(arrow);
-    defs.append(marker);
-    root.append(defs);
+  if (view.ghosts.length === 0) return;
+  const ghostsLayer = svgElement('g', { 'data-layer': 'ghosts' });
+  root.append(ghostsLayer);
 
-    const ghostsLayer = svgElement('g');
-    ghostsLayer.setAttribute('data-layer', 'ghosts');
-    root.append(ghostsLayer);
+  const visibleGhosts = view.ghosts.flatMap((ghost, index) => {
+    const slot = layout.ghosts[index];
+    const fromMark = marksById.get(ghost.fromMarkId);
+    if (!slot || !fromMark) return [];
+    const from = layout.props.get(ghost.propId)?.center ?? fromMark.position;
+    return [{ ghost, slot, from, trail: quadraticPath(from, slot.center) }];
+  });
+  const badgePositions = correctionMarkerPositions(
+    visibleGhosts.map(({ trail }) => trail.middle),
+    width,
+    depth,
+  );
 
-    const visibleGhosts = view.ghosts.flatMap((ghost) => {
-      const fromMark = marksById.get(ghost.fromMarkId);
-      const atMark = marksById.get(ghost.atMarkId);
-      return fromMark && atMark ? [{ ghost, fromMark, atMark }] : [];
-    });
-    const markerPositions = correctionMarkerPositions(
-      visibleGhosts.map(({ fromMark, atMark }) => ({
-        x: (fromMark.position.x + atMark.position.x) / 2,
-        y: (fromMark.position.y + atMark.position.y) / 2,
-      })),
-      width,
-      depth,
-    );
+  for (const [ghostIndex, { ghost, slot, from, trail }] of visibleGhosts.entries()) {
+    const group = svgElement('g', { 'data-ghost-prop': ghost.propId, 'aria-label': ghost.label, class: 'gs-ghost' });
+    group.style.animationDelay = `${ghostIndex * 0.18}s`;
 
-    for (const [ghostIndex, { ghost, fromMark, atMark }] of visibleGhosts.entries()) {
-      const group = svgElement('g');
-      group.setAttribute('data-ghost-prop', ghost.propId);
-      group.setAttribute('aria-label', ghost.label);
-
-      if (ghost.fromMarkId !== ghost.atMarkId) {
-        const trail = svgElement('line');
-        trail.setAttribute('x1', String(fromMark.position.x));
-        trail.setAttribute('y1', String(fromMark.position.y));
-        trail.setAttribute('x2', String(atMark.position.x));
-        trail.setAttribute('y2', String(atMark.position.y));
-        trail.setAttribute('stroke', '#facc15');
-        trail.setAttribute('stroke-width', '3');
-        trail.setAttribute('stroke-dasharray', '9 7');
-        trail.setAttribute('marker-end', 'url(#ghost-arrowhead)');
-        trail.setAttribute('pointer-events', 'none');
-        group.append(trail);
-      }
-
-      const ghostNode = svgElement('g');
-      ghostNode.setAttribute('transform', pointTransform(atMark.position.x, atMark.position.y));
-      const body = svgElement('circle');
-      body.setAttribute('r', '14');
-      body.setAttribute('fill', propFill);
-      body.setAttribute('opacity', '0.35');
-      body.setAttribute('stroke', '#facc15');
-      body.setAttribute('stroke-width', '3');
-      body.setAttribute('stroke-dasharray', '4 4');
-      body.setAttribute('pointer-events', 'none');
-      ghostNode.append(body);
-      group.append(ghostNode);
-
-      const markerPosition = markerPositions[ghostIndex] ?? { x: width / 2, y: depth / 2 };
-      const markerBadge = svgElement('g');
-      markerBadge.setAttribute('transform', pointTransform(markerPosition.x, markerPosition.y));
-      markerBadge.setAttribute('pointer-events', 'none');
-      const badgeCircle = svgElement('circle');
-      badgeCircle.setAttribute('r', '11');
-      badgeCircle.setAttribute('fill', '#111827');
-      badgeCircle.setAttribute('stroke', '#facc15');
-      badgeCircle.setAttribute('stroke-width', '2');
-      markerBadge.append(badgeCircle);
-      const badgeText = setText(svgElement('text'), String(ghostIndex + 1), 0, 4);
-      badgeText.setAttribute('fill', '#facc15');
-      badgeText.setAttribute('font-size', '11');
-      badgeText.setAttribute('font-weight', '700');
-      badgeText.setAttribute('text-anchor', 'middle');
-      markerBadge.append(badgeText);
-      group.append(markerBadge);
-      ghostsLayer.append(group);
+    if (ghost.fromMarkId !== ghost.atMarkId && (from.x !== slot.center.x || from.y !== slot.center.y)) {
+      group.append(
+        svgElement('path', { d: trail.d, fill: 'none', stroke: '#8fe9ff', 'stroke-width': 7, opacity: 0.18, 'pointer-events': 'none' }),
+        svgElement('path', {
+          d: trail.d,
+          fill: 'none',
+          stroke: '#8fe9ff',
+          'stroke-width': 3,
+          'stroke-dasharray': '9 7',
+          'stroke-linecap': 'round',
+          'marker-end': 'url(#ghost-arrowhead)',
+          class: 'gs-trail',
+          'pointer-events': 'none',
+        }),
+      );
     }
+
+    const ghostNode = svgElement('g', { transform: pointTransform(slot.center.x, slot.center.y), 'pointer-events': 'none' });
+    const floating = svgElement('g', { class: 'gs-ghost-float' });
+    floating.append(ghostFigure());
+    const name = show.props.find((prop) => prop.id === ghost.propId)?.name ?? ghost.propId;
+    pill(floating, slot.label, slot.center, name, 'rgba(6, 26, 34, 0.9)', '#8fe9ff', '#e6fbff');
+    ghostNode.append(floating);
+    group.append(ghostNode);
+
+    const badge = badgePositions[ghostIndex] ?? { x: width / 2, y: depth / 2 };
+    const badgeNode = svgElement('g', { transform: pointTransform(badge.x, badge.y), 'pointer-events': 'none' });
+    badgeNode.append(
+      svgElement('circle', { r: 14, fill: '#061a22', stroke: '#8fe9ff', 'stroke-width': 2 }),
+      textNode(String(ghostIndex + 1), { x: 0, y: 4.5, fill: '#e6fbff', 'font-size': 14, 'font-weight': 700, 'text-anchor': 'middle' }),
+    );
+    group.append(badgeNode);
+    ghostsLayer.append(group);
   }
 }
 

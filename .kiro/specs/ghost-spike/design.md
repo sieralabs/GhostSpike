@@ -299,3 +299,7 @@ loop intact was chosen.
 | D14 | How is a show kept between sessions? | JSON export and import only. No browser storage in v1. |
 | D15 | Is a cue timed? | No. The substitute calls lights up when ready. |
 | D16 | What if a track has no move in a cue? | The cue still runs in blackout. Doing nothing is correct, and moving anything is a stray. |
+| D17 | Where do sound and music come from? | Synthesised in the browser with the Web Audio API (`src/audio.ts`): no audio files, no network. Sound is off by default and starts only inside a user gesture. |
+| D18 | Does the sound choice use browser storage, given D14? | Yes, and only that: one `ghostspike.sound` key holding `on` or `off`. Shows still persist through JSON only. A remembered `on` waits for the first click or key press, so nothing plays on load. |
+| D19 | How are names kept off the marks? | Each mark's tape label sits below its cross; props stack above it with a name pill beside them, and a ghost takes the next slot on the mark where its prop belongs (`src/layout.ts`). This supersedes "drawn side by side" in D12. |
+| D20 | What do bright mode and reduced motion do to effects? | Bright mode drops dust, the spotlight sweep, the vignette and light fades; reduced motion stops every animation and prop glide. Both only remove effects, so results and cue cards stay identical (rule 7). |

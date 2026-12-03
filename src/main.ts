@@ -10,6 +10,10 @@
  * - Packets 2 to 4: mount the sample show in the stage editor and wire the
  *   rehearsal phase machine. Editor, rehearsal and score-book state stay
  *   separate; scoring is wired into lights up.
+ * - Presentation: adds the stylesheet from styles.ts, and plays sound from
+ *   audio.ts on phase changes (blackout, lights up with or without ghosts,
+ *   next cue, rehearsal complete) and on pick and place. Sound and effects
+ *   are output only; they never change a state transition or a result.
  */
 
 import sample from '../fixtures/wren-halt.show.json';
@@ -19,10 +23,12 @@ import { sceneOf, startRehearsal, step as stepRehearsal } from './rehearsal';
 import { EMPTY_SCORE_BOOK, ghostsFor, missedMoveIds, recordResult, scoreAttempt } from './score';
 import type { RehearsalAction, RehearsalState } from './rehearsal';
 import type { Ghost, ScoreBook } from './score';
+import { createSoundboard } from './audio';
 import { buildCueCard, printCueCard } from './print';
 import { bindStageInput, renderStage } from './stage';
 import type { StageIntent, StageView } from './stage';
 import { MAX_SHOW_FILE_BYTES, parseShowJson, serializeShow } from './schema';
+import { APP_STYLES } from './styles';
 import type { MarkId, Move, MoveId, Point, PropId, Show } from './schema';
 
 const sampleShow: Show = sample;
@@ -37,41 +43,51 @@ function element<K extends keyof HTMLElementTagNameMap>(tag: K, text = ''): HTML
 
 function addStyles(): void {
   const style = document.createElement('style');
-  style.textContent = `
-    :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, sans-serif; background: #0b1020; color: #e5edf7; }
-    body { margin: 0; }
-    button, input, select { font: inherit; }
-    button, select, input { border: 1px solid #526176; border-radius: 8px; background: #111827; color: #e5edf7; padding: 0.5rem 0.65rem; }
-    button { cursor: pointer; background: #243247; }
-    button:hover { background: #31435f; }
-    button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity: 0.55; }
-    .editor-page { min-height: 100vh; box-sizing: border-box; padding: 1rem; display: flex; flex-direction: column; gap: 1rem; }
-    .editor-header { display: flex; flex-wrap: wrap; align-items: end; gap: 1rem; }
-    .editor-header h1 { margin: 0; margin-right: auto; }
-    .editor-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(17rem, 22rem); gap: 1rem; align-items: start; }
-    .stage-frame { border: 1px solid #38465a; border-radius: 12px; overflow: hidden; background: #111827; }
-    .stage-frame svg { display: block; width: 100%; height: auto; max-height: calc(100vh - 12rem); }
-    .correction-panel { border-top: 1px solid #38465a; padding: 0.8rem 1rem; }
-    .correction-panel[hidden] { display: none; }
-    .correction-panel h2 { margin: 0 0 0.5rem; font-size: 1rem; color: #facc15; }
-    .correction-list { margin: 0; padding-left: 1.5rem; display: grid; gap: 0.4rem; line-height: 1.4; }
-    .correction-list li::marker { color: #facc15; font-weight: 700; }
-    .panel { display: flex; flex-direction: column; gap: 1rem; }
-    .card { border: 1px solid #38465a; border-radius: 12px; padding: 1rem; background: #111827; display: flex; flex-direction: column; gap: 0.8rem; }
-    .card h2 { margin: 0; font-size: 1.1rem; }
-    .control { display: flex; flex-direction: column; gap: 0.35rem; }
-    .control span { color: #aab8ca; font-size: 0.9rem; }
-    .button-row { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-    .hint { color: #aab8ca; font-size: 0.9rem; line-height: 1.4; margin: 0; }
-    .error { margin: 0; color: #fecaca; background: #7f1d1d; border-radius: 8px; padding: 0.65rem; white-space: pre-line; }
-    .error[hidden] { display: none; }
-    svg [role='button'] { cursor: pointer; }
-    svg [role='button']:focus-visible { outline: 3px solid #facc15; outline-offset: 4px; }
-    #print-cue-card { display: none; }
-    @media print { :root { background: #fff; color-scheme: light; } .editor-page { display: none !important; } #print-cue-card { display: block !important; color: #000; background: #fff; font-family: serif; } }
-    @media (max-width: 900px) { .editor-layout { grid-template-columns: 1fr; } }
-  `;
+  style.textContent = APP_STYLES;
   document.head.append(style);
+}
+
+function svgNode<K extends keyof SVGElementTagNameMap>(tag: K, attributes: Readonly<Record<string, string>>): SVGElementTagNameMap[K] {
+  const node = document.createElementNS(SVG_NAMESPACE, tag) as SVGElementTagNameMap[K];
+  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+  return node;
+}
+
+function brandGhost(): SVGSVGElement {
+  const icon = svgNode('svg', { viewBox: '-20 -24 40 46', width: '40', height: '46', 'aria-hidden': 'true' });
+  icon.append(
+    svgNode('path', {
+      d: 'M -15 18 L -15 -4 C -15 -15 -8 -21 0 -21 C 8 -21 15 -15 15 -4 L 15 18 Q 12.5 13 10 18 Q 7.5 23 5 18 Q 2.5 13 0 18 Q -2.5 23 -5 18 Q -7.5 13 -10 18 Q -12.5 23 -15 18 Z',
+      fill: '#e6fbff',
+      'fill-opacity': '0.9',
+      stroke: '#8fe9ff',
+      'stroke-width': '1.5',
+    }),
+    svgNode('ellipse', { cx: '-5.5', cy: '-7', rx: '2.6', ry: '3.6', fill: '#1b1030' }),
+    svgNode('ellipse', { cx: '5.5', cy: '-7', rx: '2.6', ry: '3.6', fill: '#1b1030' }),
+    svgNode('ellipse', { cx: '0', cy: '2.5', rx: '2.4', ry: '3.2', fill: '#1b1030' }),
+  );
+  return icon;
+}
+
+function soundIcon(on: boolean): SVGSVGElement {
+  const icon = svgNode('svg', { viewBox: '0 0 24 24', class: 'sound-icon', 'aria-hidden': 'true' });
+  icon.append(svgNode('path', { d: 'M4 9h4l5-4v14l-5-4H4z', fill: 'currentColor' }));
+  icon.append(
+    on
+      ? svgNode('path', { d: 'M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round' })
+      : svgNode('path', { d: 'M16 9l5 6M21 9l-5 6', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round' }),
+  );
+  return icon;
+}
+
+function checkControl(labelText: string, input: HTMLInputElement, id: string): HTMLElement {
+  input.id = id;
+  const label = element('label');
+  label.className = 'check';
+  label.htmlFor = id;
+  label.append(input, document.createTextNode(labelText));
+  return label;
 }
 
 function control(labelText: string, input: HTMLElement, id: string): HTMLElement {
@@ -223,16 +239,24 @@ function mount(app: HTMLElement): void {
   const systemReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)') ?? null;
   const mode = { bright: false, reducedMotion: systemReducedMotion?.matches ?? false };
   let currentStageView: StageView | null = null;
+  const sound = createSoundboard(window);
 
   const page = element('div');
   page.className = 'editor-page';
 
   const header = element('header');
   header.className = 'editor-header';
-  const heading = element('h1', 'GhostSpike stage editor');
+  const brand = element('div');
+  brand.className = 'brand';
+  const brandText = element('div');
+  const heading = element('h1', 'GhostSpike');
+  const tagline = element('p', 'Stage editor and blackout rehearsal for substitute stagehands');
+  brandText.append(heading, tagline);
+  brand.append(brandGhost(), brandText);
   const titleInput = document.createElement('input');
   titleInput.value = toShow(editorState).title;
   const titleForm = document.createElement('form');
+  titleForm.className = 'title-form';
   titleForm.append(control('Show title', titleInput, 'show-title'));
   const titleButton = element('button', 'Rename show');
   titleButton.type = 'submit';
@@ -243,7 +267,14 @@ function mount(app: HTMLElement): void {
   importInput.type = 'file';
   importInput.accept = 'application/json,.json';
   const importControl = control('Import show', importInput, 'import-show');
-  header.append(heading, titleForm, exportButton, importControl);
+  const soundButton = element('button');
+  soundButton.type = 'button';
+  soundButton.className = 'sound-toggle';
+  soundButton.title = 'Music and sound effects. Off until you turn them on.';
+  const toolbar = element('div');
+  toolbar.className = 'toolbar';
+  toolbar.append(exportButton, importControl, soundButton);
+  header.append(brand, titleForm, toolbar);
 
   const error = element('p');
   error.className = 'error';
@@ -253,6 +284,12 @@ function mount(app: HTMLElement): void {
   const layout = element('div');
   layout.className = 'editor-layout';
 
+  const stageColumn = element('div');
+  stageColumn.className = 'stage-column';
+  const statusBar = element('div');
+  statusBar.className = 'status-bar';
+  const phasePill = element('span', 'Editor');
+  phasePill.className = 'phase-pill';
   const stageFrame = element('div');
   stageFrame.className = 'stage-frame';
   const svg = document.createElementNS(SVG_NAMESPACE, 'svg') as SVGSVGElement;
@@ -275,10 +312,10 @@ function mount(app: HTMLElement): void {
   const correctionList = element('ol');
   correctionList.className = 'correction-list';
   correctionPanel.append(correctionHeading, correctionList);
-  stageFrame.append(ghostLive, correctionPanel);
+  stageFrame.append(ghostLive);
 
   const rehearsalCard = element('section');
-  rehearsalCard.className = 'card';
+  rehearsalCard.className = 'card rehearsal-card';
   const rehearsalHeading = element('h2', 'Rehearsal');
   const trackSelect = document.createElement('select');
   const rehearsalControls = element('div');
@@ -289,7 +326,11 @@ function mount(app: HTMLElement): void {
   const reducedMotionInput = document.createElement('input');
   reducedMotionInput.type = 'checkbox';
   reducedMotionInput.checked = mode.reducedMotion;
-  rehearsalControls.append(control('Bright blackout', brightModeInput, 'bright-mode'), control('Reduced motion', reducedMotionInput, 'reduced-motion'));
+  const modeToggles = element('div');
+  modeToggles.className = 'mode-toggles';
+  modeToggles.append(checkControl('Bright blackout', brightModeInput, 'bright-mode'), checkControl('Reduced motion', reducedMotionInput, 'reduced-motion'));
+  rehearsalControls.className = 'control-stack';
+  rehearsalControls.append(modeToggles);
   const startRehearsalButton = element('button', 'Start rehearsal');
   startRehearsalButton.type = 'button';
   const previewNextButton = element('button', 'Preview next');
@@ -307,13 +348,15 @@ function mount(app: HTMLElement): void {
   const backToEditorButton = element('button', 'Back to editor');
   backToEditorButton.type = 'button';
   const rehearsalButtons = element('div');
-  rehearsalButtons.className = 'button-row';
+  rehearsalButtons.className = 'rehearsal-actions';
   rehearsalButtons.append(startRehearsalButton, previewNextButton, lightsUpButton, retryButton, nextCueButton, printCardButton, restartButton, backToEditorButton);
   const rehearsalStatus = element('p', 'Choose a track and start a rehearsal.');
-  rehearsalStatus.className = 'hint';
+  rehearsalStatus.className = 'status-text';
+  rehearsalStatus.setAttribute('aria-live', 'polite');
+  statusBar.append(phasePill, rehearsalStatus);
   const rehearsalHint = element('p', 'Lights up scores prop and mark IDs only, records the attempt, and retries exactly the moves that were not correct.');
   rehearsalHint.className = 'hint';
-  rehearsalCard.append(rehearsalHeading, rehearsalControls, rehearsalButtons, rehearsalStatus, rehearsalHint);
+  rehearsalCard.append(rehearsalHeading, rehearsalControls, rehearsalButtons, rehearsalHint);
 
   const markCard = element('section');
   markCard.className = 'card';
@@ -456,7 +499,8 @@ function mount(app: HTMLElement): void {
   moveCard.append(moveHeading, moveForm, addMoveForm, moveHint);
 
   panel.append(rehearsalCard, markCard, propCard, roleCard, cueCard, moveCard);
-  layout.append(stageFrame, panel);
+  stageColumn.append(statusBar, stageFrame);
+  layout.append(stageColumn, panel);
   page.append(header, error, layout);
   app.replaceChildren(page);
 
@@ -614,7 +658,12 @@ function mount(app: HTMLElement): void {
     if (!rehearsalState) return false;
     const next = stepRehearsal(rehearsalState, action);
     if (next === rehearsalState) return false;
+    const before = rehearsalState.phase;
     rehearsalState = next;
+    if (action.type === 'place') sound.play('place');
+    if (action.type === 'next-cue') sound.play('card');
+    if (next.phase === 'blackout' && before !== 'blackout') sound.play('blackout');
+    else if (next.phase === 'complete' && before !== 'complete') sound.play('win');
     if (rehearsalState.phase !== 'blackout') pickedPropId = null;
     update();
     return true;
@@ -625,7 +674,9 @@ function mount(app: HTMLElement): void {
     const result = scoreAttempt(rehearsalState.show, rehearsalState.attempt);
     scoreBook = recordResult(scoreBook, result);
     latestGhosts = ghostsFor(rehearsalState.show, result);
-    performRehearsal({ type: 'lights-up', missedMoveIds: missedMoveIds(result) });
+    if (performRehearsal({ type: 'lights-up', missedMoveIds: missedMoveIds(result) })) {
+      sound.play(latestGhosts.length > 0 ? 'ghost' : 'reveal');
+    }
   }
 
   function startTrackRehearsal(): void {
@@ -806,7 +857,7 @@ function mount(app: HTMLElement): void {
     moveHeading.textContent = cue ? `Moves in ${cue.label}` : 'Moves in selected cue';
 
     if (rehearsalState) {
-      if (panel.children.length !== 1 || panel.firstElementChild !== rehearsalCard) panel.replaceChildren(rehearsalCard);
+      if (panel.children.length !== 2 || panel.firstElementChild !== rehearsalCard) panel.replaceChildren(rehearsalCard, correctionPanel);
     } else if (panel.children.length !== 6) {
       panel.replaceChildren(rehearsalCard, markCard, propCard, roleCard, cueCard, moveCard);
     }
@@ -822,6 +873,8 @@ function mount(app: HTMLElement): void {
     restartButton.disabled = rehearsalPhase !== 'complete';
     backToEditorButton.disabled = rehearsalPhase === null;
     rehearsalStatus.textContent = rehearsalStatusText(rehearsalState);
+    statusBar.dataset.phase = rehearsalPhase ?? 'editor';
+    phasePill.textContent = phaseName(rehearsalPhase);
 
     renderError();
 
@@ -837,6 +890,7 @@ function mount(app: HTMLElement): void {
       }),
     );
     correctionPanel.hidden = activeGhosts.length === 0;
+    sound.setMood(scene?.lights === 'blackout' ? 'blackout' : 'lights');
     currentStageView = {
       show: rehearsalState?.show ?? show,
       lights: scene?.lights ?? 'up',
@@ -879,6 +933,7 @@ function mount(app: HTMLElement): void {
         const scene = sceneOf(rehearsalState);
         if (scene.movableProps.includes(intent.propId)) {
           pickedPropId = intent.propId;
+          sound.play('pick');
           update();
         }
         return;
@@ -1203,6 +1258,7 @@ function mount(app: HTMLElement): void {
   nextCueButton.addEventListener('click', () => performRehearsal({ type: 'next-cue' }));
   printCardButton.addEventListener('click', () => {
     if (!rehearsalState || rehearsalState.phase !== 'complete') return;
+    sound.play('card');
     printCueCard(window, buildCueCard(rehearsalState.show, rehearsalState.roleId, scoreBook));
   });
   restartButton.addEventListener('click', () => performRehearsal({ type: 'restart' }));
@@ -1212,8 +1268,33 @@ function mount(app: HTMLElement): void {
     update();
   });
 
+  function renderSoundButton(enabled: boolean): void {
+    soundButton.setAttribute('aria-pressed', String(enabled));
+    soundButton.replaceChildren(soundIcon(enabled), document.createTextNode(enabled ? 'Sound on' : 'Sound off'));
+  }
+  soundButton.addEventListener('click', () => sound.toggle());
+  sound.onChange(renderSoundButton);
+  renderSoundButton(sound.enabled());
+
   bindStageInput(svg, handleIntent, () => currentStageView);
   update();
+}
+
+function phaseName(phase: RehearsalState['phase'] | null): string {
+  switch (phase) {
+    case null:
+      return 'Editor';
+    case 'choose-track':
+      return 'Choose track';
+    case 'preview':
+      return 'Preview';
+    case 'blackout':
+      return 'Blackout';
+    case 'lights-up':
+      return 'Lights up';
+    case 'complete':
+      return 'Complete';
+  }
 }
 
 if (typeof document !== 'undefined') {

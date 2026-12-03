@@ -12,8 +12,12 @@ inclusion: always
 | `src/editor.ts` | Editor state and pure edits | schema |
 | `src/rehearsal.ts` | Rehearsal phase machine and the scene it may draw | schema |
 | `src/score.ts` | Scoring, the score book, ghost derivation | schema |
-| `src/stage.ts` | SVG rendering; stage input becomes ID-only intents | schema, score |
+| `src/layout.ts` | Where props, ghosts and name pills sit around each mark, so labels never collide | schema, score |
+| `src/scenery.ts` | The theatre around the plan: curtains, floor, footlights, light effects, the ghost figure | nothing |
+| `src/stage.ts` | SVG rendering; stage input becomes ID-only intents | schema, score, layout, scenery |
 | `src/print.ts` | Cue card model, rendering and printing | schema, score |
+| `src/styles.ts` | The stylesheet: theatre palette, layout, animations, print rules | nothing |
+| `src/audio.ts` | Synthesised music and sound effects; off by default, choice kept in localStorage | nothing |
 | `src/main.ts` | Composition root: owns the state containers, wires the DOM, holds no rules | any `src` module, the fixture |
 | `fixtures/` | The original sample show, the test oracle | |
 | `tests/` | Fixture, architecture guardrails, editor round trip, scoring, retry, commit guard | |
