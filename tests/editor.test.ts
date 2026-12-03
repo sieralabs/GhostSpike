@@ -3,7 +3,7 @@
 // tests against the sample show.
 import { describe, expect, it } from 'vitest';
 import sample from '../fixtures/wren-halt.show.json';
-import { applyEdit, fromShow, toShow } from '../src/editor';
+import { applyEdit, fromShow, nextId, toShow } from '../src/editor';
 import type { EditorState, Edit } from '../src/editor';
 import type { Show } from '../src/schema';
 
@@ -24,7 +24,25 @@ describe('editor round trip', () => {
   });
 
   it.todo('9.1 serializeShow then parseShowJson returns a show equal to the original');
-  it.todo('3.2 changing one move target changes that move and nothing else, and survives the round trip');
+  it('3.2 changing one move target changes that move and nothing else, and survives the round trip', () => {
+    const state = applied(fromShow(show), { type: 'set-move-target', id: 's1-suitcase', toMarkId: 'g' });
+    const expected: Show = {
+      ...show,
+      cues: show.cues.map((cue) =>
+        cue.id === 'shift-1'
+          ? {
+              ...cue,
+              moves: cue.moves.map((move) =>
+                move.id === 's1-suitcase' ? { ...move, toMarkId: 'g' } : move,
+              ),
+            }
+          : cue,
+      ),
+    };
+    expect(toShow(state)).toEqual(expected);
+    expect(toShow(fromShow(toShow(state)))).toEqual(expected);
+    expect(toShow(fromShow(show))).toEqual(show);
+  });
 
   it('2.4 removing a mark that a preset or a move still uses is refused with a reason', () => {
     const presetResult = applyEdit(fromShow(show), { type: 'remove-mark', id: 'pt-sl' });
@@ -88,5 +106,90 @@ describe('editor round trip', () => {
     if (!preset.ok) expect(preset.reason).toContain('nowhere');
   });
 
-  it.todo('3.1 nextId and add edits are deterministic: the same edits give the same show');
+  it('refuses a preset that would make the first move a no-op', () => {
+    const result = applyEdit(fromShow(show), { type: 'set-preset', id: 'suitcase', presetMarkId: 'd' });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.reason).toContain('shift-1');
+  });
+
+  it('scopes timeline validation to the edited prop chain', () => {
+    const invalidShow: Show = {
+      ...show,
+      cues: show.cues.map((cue) =>
+        cue.id === 'shift-2'
+          ? {
+              ...cue,
+              moves: cue.moves.map((move) => (move.id === 's2-lantern' ? { ...move, toMarkId: 'e' } : move)),
+            }
+          : cue,
+      ),
+    };
+
+    const unrelatedPreset = applyEdit(fromShow(invalidShow), { type: 'set-preset', id: 'suitcase', presetMarkId: 'a' });
+    expect(unrelatedPreset.ok).toBe(true);
+
+    const withEmptyCue: Show = {
+      ...invalidShow,
+      cues: [...invalidShow.cues, { id: 'cue-empty', label: 'Empty cue', standby: 'No moves', moves: [] }],
+    };
+    const removedEmptyCue = applyEdit(fromShow(withEmptyCue), { type: 'remove-cue', id: 'cue-empty' });
+    expect(removedEmptyCue.ok).toBe(true);
+  });
+
+  it('3.1 nextId and add edits are deterministic: the same edits give the same show', () => {
+    const build = (): EditorState => {
+      let state = fromShow(show);
+      const roleId = nextId('role', toShow(state).roles.map((role) => role.id));
+      state = applied(state, { type: 'add-role', id: roleId, name: 'Swing crew' });
+      const cueId = nextId('cue', toShow(state).cues.map((cue) => cue.id));
+      state = applied(state, { type: 'add-cue', id: cueId, label: 'Shift 4: reset', standby: 'After the final image.' });
+      const moveIds = toShow(state).cues.flatMap((cue) => cue.moves.map((move) => move.id));
+      const moveId = nextId('move', moveIds);
+      state = applied(state, {
+        type: 'add-move',
+        cueId,
+        move: { id: moveId, roleId, propId: 'stool', toMarkId: 'd', note: 'Reset for the next rehearsal.' },
+      });
+      return state;
+    };
+
+    const first = build();
+    const second = build();
+    expect(toShow(first)).toEqual(toShow(second));
+    expect(toShow(first).roles.at(-1)).toEqual({ id: 'role-1', name: 'Swing crew' });
+    expect(toShow(first).cues.at(-1)?.id).toBe('cue-1');
+    expect(toShow(first).cues.at(-1)?.moves).toEqual([
+      { id: 'move-1', roleId: 'role-1', propId: 'stool', toMarkId: 'd', note: 'Reset for the next rehearsal.' },
+    ]);
+  });
+
+  it('3.1 role, cue and move edits refuse dangling or duplicate references', () => {
+    const duplicateRole = applyEdit(fromShow(show), { type: 'add-role', id: 'deck-left', name: 'Duplicate' });
+    expect(duplicateRole.ok).toBe(false);
+
+    const usedRole = applyEdit(fromShow(show), { type: 'remove-role', id: 'deck-left' });
+    expect(usedRole.ok).toBe(false);
+    if (!usedRole.ok) expect(usedRole.reason).toContain('s1-suitcase');
+
+    const missingCue = applyEdit(fromShow(show), {
+      type: 'add-move',
+      cueId: 'missing-cue',
+      move: { id: 'move-x', roleId: 'deck-left', propId: 'stool', toMarkId: 'd' },
+    });
+    expect(missingCue.ok).toBe(false);
+
+    const duplicateMove = applyEdit(fromShow(show), {
+      type: 'add-move',
+      cueId: 'shift-2',
+      move: { id: 's1-suitcase', roleId: 'deck-left', propId: 'stool', toMarkId: 'd' },
+    });
+    expect(duplicateMove.ok).toBe(false);
+
+    const missingTarget = applyEdit(fromShow(show), { type: 'set-move-target', id: 's1-suitcase', toMarkId: 'nowhere' });
+    expect(missingTarget.ok).toBe(false);
+
+    const cascadeNoOp = applyEdit(fromShow(show), { type: 'set-move-target', id: 's1-suitcase', toMarkId: 'e' });
+    expect(cascadeNoOp.ok).toBe(false);
+    if (!cascadeNoOp.ok) expect(cascadeNoOp.reason).toContain('shift-3');
+  });
 });
