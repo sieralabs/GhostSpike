@@ -68,7 +68,7 @@ function addStyles(): void {
     svg [role='button'] { cursor: pointer; }
     svg [role='button']:focus-visible { outline: 3px solid #facc15; outline-offset: 4px; }
     #print-cue-card { display: none; }
-    @media print { .editor-page { display: none !important; } #print-cue-card { display: block !important; color: #000; font-family: serif; } }
+    @media print { :root { background: #fff; color-scheme: light; } .editor-page { display: none !important; } #print-cue-card { display: block !important; color: #000; background: #fff; font-family: serif; } }
     @media (max-width: 900px) { .editor-layout { grid-template-columns: 1fr; } }
   `;
   document.head.append(style);
