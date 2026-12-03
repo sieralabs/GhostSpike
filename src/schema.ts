@@ -410,7 +410,10 @@ export function validateShow(value: unknown): ParseResult {
 
 /** Stable JSON that is easy to diff, with a trailing newline. Packet 8. */
 export function serializeShow(show: Show): string {
-  return `${JSON.stringify(show, null, 2)}\n`;
+  const formatted = `${JSON.stringify(show, null, 2)}\n`;
+  if (new TextEncoder().encode(formatted).length <= MAX_SHOW_FILE_BYTES) return formatted;
+  const compact = JSON.stringify(show);
+  return new TextEncoder().encode(`${compact}\n`).length <= MAX_SHOW_FILE_BYTES ? `${compact}\n` : compact;
 }
 
 function presetPositions(show: Show): Map<PropId, MarkId> {

@@ -21,7 +21,7 @@ import type { RehearsalAction, RehearsalState } from './rehearsal';
 import type { Ghost, ScoreBook } from './score';
 import { bindStageInput, renderStage } from './stage';
 import type { StageIntent, StageView } from './stage';
-import { parseShowJson, serializeShow } from './schema';
+import { MAX_SHOW_FILE_BYTES, parseShowJson, serializeShow } from './schema';
 import type { MarkId, Move, MoveId, Point, PropId, Show } from './schema';
 
 const sampleShow: Show = sample;
@@ -936,6 +936,11 @@ function mount(app: HTMLElement): void {
     const file = importInput.files?.[0];
     importInput.value = '';
     if (!file) return;
+    if (file.size > MAX_SHOW_FILE_BYTES) {
+      editError = `$: show file is larger than ${MAX_SHOW_FILE_BYTES} bytes`;
+      renderError();
+      return;
+    }
     void file.text().then((text) => {
       const parsed = parseShowJson(text);
       if (!parsed.ok) {
@@ -944,6 +949,13 @@ function mount(app: HTMLElement): void {
         return;
       }
       editorState = fromShow(parsed.show);
+      dirtyControls.clear();
+      lastMarkControlId = '';
+      lastPropControlId = '';
+      lastRoleControlId = '';
+      lastCueControlId = '';
+      lastMoveControlId = '';
+      clearNewMoveDraft();
       rehearsalState = null;
       scoreBook = EMPTY_SCORE_BOOK;
       latestGhosts = [];
