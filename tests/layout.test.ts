@@ -131,4 +131,25 @@ describe('stage label layout', () => {
     }
     expect(collisions(crowded, positions)).toEqual([]);
   });
+
+  it('uses a free overflow column even when an empty mark sits further down it', () => {
+    const name = 'A'.repeat(50);
+    const sparse: Show = {
+      ...show,
+      stage: { ...show.stage, width: 1200, depth: 600 },
+      marks: [
+        { id: 'busy', label: 'M', name: 'Busy', position: { x: 600, y: 300 } },
+        { id: 'empty', label: 'E', name: 'Empty', position: { x: 83, y: 590 } },
+      ],
+      props: Array.from({ length: 13 }, (_, index) => ({ id: `p${index}`, name, presetMarkId: 'busy' })),
+      cues: [],
+    };
+    const positions = sparse.props.map((prop) => ({ propId: prop.id, markId: 'busy' }));
+    const layout = layoutStage(sparse, positions);
+    const first = layout.props.get('p0');
+    const thirteenth = layout.props.get('p12');
+    expect(thirteenth && first && boxesOverlap(thirteenth.label, first.label)).toBe(false);
+    expect(thirteenth?.center.x).not.toBe(600);
+    expect(collisions(sparse, positions)).toEqual([]);
+  });
 });

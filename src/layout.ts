@@ -97,18 +97,28 @@ export function stackCenters(
   const perColumn = Math.max(1, above + below);
   const columnsNeeded = Math.ceil(count / perColumn);
   const footprint = PILL_GAP + pillWidth + 26;
-  const spanTop = origin.y - SLOT_START - above * SLOT_STEP - SLOT_STEP;
-  const spanBottom = origin.y + SLOT_BELOW + below * SLOT_STEP + SLOT_STEP;
+  const rowY = (row: number): number =>
+    above + below === 0 ? origin.y : row < above ? origin.y - SLOT_START - row * SLOT_STEP : origin.y + SLOT_BELOW + (row - above) * SLOT_STEP;
   const inStage = (x: number): boolean =>
     side === 'right' ? x >= edge && x + PILL_GAP + pillWidth <= width - 4 : x <= width - edge && x - PILL_GAP - pillWidth >= 4;
-  // A column may not land where another mark draws its own cross, label or stack.
-  const clear = (x: number): boolean =>
-    !otherMarks.some((mark) => Math.abs(mark.x - x) < footprint && mark.y > spanTop && mark.y < spanBottom);
-  const fits = (x: number): boolean => inStage(x) && clear(x);
+  // A column may not land where another mark draws its cross, its label or
+  // the first slot of its own stack. Only the rows the column holds count.
+  const clear = (x: number, column: number): boolean => {
+    const rows = Math.min(perColumn, count - column * perColumn);
+    const ys = Array.from({ length: rows }, (_, row) => rowY(row));
+    return !otherMarks.some(
+      (mark) =>
+        Math.abs(mark.x - x) < footprint &&
+        ys.some((y) => y + 13 > mark.y - SLOT_START - 13 && y - 13 < mark.y + MARK_CHIP_Y + MARK_CHIP_HEIGHT / 2),
+    );
+  };
   const columns: number[] = [origin.x];
-  for (let step = 1; columns.length < columnsNeeded && step <= Math.ceil(width / footprint) + 1; step += 1) {
-    for (const x of [origin.x + step * footprint, origin.x - step * footprint]) {
-      if (columns.length < columnsNeeded && fits(x)) columns.push(x);
+  const candidates: number[] = [];
+  for (let step = 1; step <= Math.ceil(width / footprint) + 1; step += 1) candidates.push(origin.x + step * footprint, origin.x - step * footprint);
+  // Prefer columns clear of other marks, then any column inside the stage.
+  for (const accept of [(x: number) => inStage(x) && clear(x, columns.length), inStage]) {
+    for (const x of candidates) {
+      if (columns.length < columnsNeeded && !columns.includes(x) && accept(x)) columns.push(x);
     }
   }
   const centers: Point[] = [];
@@ -117,8 +127,7 @@ export function stackCenters(
     const row = slot % perColumn;
     // Only a stage too small for the stack falls back to the last column.
     const x = columns[Math.min(column, columns.length - 1)] ?? origin.x;
-    const y = above + below === 0 ? origin.y : row < above ? origin.y - SLOT_START - row * SLOT_STEP : origin.y + SLOT_BELOW + (row - above) * SLOT_STEP;
-    centers.push({ x: clamp(x, edge, width - edge), y: clamp(y, edge, bottom) });
+    centers.push({ x: clamp(x, edge, width - edge), y: clamp(rowY(row), edge, bottom) });
   }
   return { centers, side };
 }
