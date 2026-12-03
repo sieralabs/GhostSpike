@@ -8,15 +8,17 @@
  * - Data flow: editor -> show snapshot -> rehearsal -> attempt -> score ->
  *   result -> ghosts on the stage -> cue card.
  * - Packets 2 to 4: mount the sample show in the stage editor and wire the
- *   rehearsal phase machine. Editor and rehearsal snapshots stay separate;
- *   scoring is wired in packet 5.
+ *   rehearsal phase machine. Editor, rehearsal and score-book state stay
+ *   separate; scoring is wired into lights up.
  */
 
 import sample from '../fixtures/wren-halt.show.json';
 import { applyEdit, fromShow, nextId, toShow } from './editor';
 import type { Edit, EditorState } from './editor';
 import { sceneOf, startRehearsal, step as stepRehearsal } from './rehearsal';
+import { EMPTY_SCORE_BOOK, missedMoveIds, recordResult, scoreAttempt } from './score';
 import type { RehearsalAction, RehearsalState } from './rehearsal';
+import type { ScoreBook } from './score';
 import { bindStageInput, renderStage } from './stage';
 import type { StageIntent } from './stage';
 import type { Move, Point, PropId, Show } from './schema';
@@ -121,6 +123,7 @@ function mount(app: HTMLElement): void {
   let selectedRoleId = '';
   let selectedTrackId = '';
   let rehearsalState: RehearsalState | null = null;
+  let scoreBook: ScoreBook = EMPTY_SCORE_BOOK;
   let pickedPropId: PropId | null = null;
   const mode = { bright: false, reducedMotion: false } as const;
 
@@ -180,7 +183,7 @@ function mount(app: HTMLElement): void {
   rehearsalButtons.append(startRehearsalButton, previewNextButton, lightsUpButton, retryButton, nextCueButton, restartButton, backToEditorButton);
   const rehearsalStatus = element('p', 'Choose a track and start a rehearsal.');
   rehearsalStatus.className = 'hint';
-  const rehearsalHint = element('p', 'Packet 4 uses scene playback without scoring; lights up currently treats the attempt as correct until packet 5.');
+  const rehearsalHint = element('p', 'Lights up scores prop and mark IDs only, records the attempt, and retries exactly the moves that were not correct.');
   rehearsalHint.className = 'hint';
   rehearsalCard.append(rehearsalHeading, rehearsalControls, rehearsalButtons, rehearsalStatus, rehearsalHint);
 
@@ -475,11 +478,19 @@ function mount(app: HTMLElement): void {
     return true;
   }
 
+  function judgeLightsUp(): void {
+    if (!rehearsalState || rehearsalState.phase !== 'blackout') return;
+    const result = scoreAttempt(rehearsalState.show, rehearsalState.attempt);
+    scoreBook = recordResult(scoreBook, result);
+    performRehearsal({ type: 'lights-up', missedMoveIds: missedMoveIds(result) });
+  }
+
   function startTrackRehearsal(): void {
     const roleId = trackSelect.value;
     if (!currentShow().roles.some((role) => role.id === roleId)) return;
     const started = startRehearsal(currentShow());
     rehearsalState = stepRehearsal(started, { type: 'choose-track', roleId });
+    scoreBook = EMPTY_SCORE_BOOK;
     pickedPropId = null;
     update();
   }
@@ -906,7 +917,7 @@ function mount(app: HTMLElement): void {
 
   startRehearsalButton.addEventListener('click', startTrackRehearsal);
   previewNextButton.addEventListener('click', () => performRehearsal({ type: 'preview-next' }));
-  lightsUpButton.addEventListener('click', () => performRehearsal({ type: 'lights-up', missedMoveIds: [] }));
+  lightsUpButton.addEventListener('click', judgeLightsUp);
   retryButton.addEventListener('click', () => performRehearsal({ type: 'retry' }));
   nextCueButton.addEventListener('click', () => performRehearsal({ type: 'next-cue' }));
   restartButton.addEventListener('click', () => performRehearsal({ type: 'restart' }));
