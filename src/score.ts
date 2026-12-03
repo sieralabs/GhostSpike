@@ -93,6 +93,7 @@ export function scoreAttempt(show: Show, attempt: Attempt): AttemptResult {
   const askedProps = new Set(moves.map((move) => move.propId));
   const strays = [...ended.entries()].flatMap(([propId, endMarkId]) => {
     if (askedProps.has(propId) || !show.props.some((prop) => prop.id === propId)) return [];
+    if (before.get(propId) === endMarkId) return [];
     const belongsMarkId = after.get(propId);
     if (!belongsMarkId) return [];
     return [{ propId, endMarkId, belongsMarkId, verdict: 'wrong-prop' as const }];
@@ -113,5 +114,31 @@ export function recordResult(book: ScoreBook, result: AttemptResult): ScoreBook 
 
 /** Packet 6. */
 export function ghostsFor(show: Show, result: AttemptResult): readonly Ghost[] {
-  return notImplemented('ghostsFor', 6);
+  const cue = show.cues.find((item) => item.id === result.cueId);
+  const propName = (propId: PropId): string => show.props.find((prop) => prop.id === propId)?.name ?? propId;
+  const markName = (markId: MarkId): string => {
+    const mark = show.marks.find((item) => item.id === markId);
+    return mark ? `${mark.label} (${mark.name})` : markId;
+  };
+  const markLabel = (markId: MarkId): string => show.marks.find((item) => item.id === markId)?.label ?? markId;
+
+  const moveGhosts = result.moves.flatMap((moveResult) => {
+    if (moveResult.verdict === 'correct') return [];
+    const move = cue?.moves.find((item) => item.id === moveResult.moveId);
+    const note = move?.note ? ` ${move.note}` : '';
+    const label =
+      moveResult.verdict === 'missed'
+        ? `${propName(moveResult.propId)} was not moved. It belongs on ${markName(moveResult.targetMarkId)}.${note}`
+        : `${propName(moveResult.propId)} belongs on ${markName(moveResult.targetMarkId)}, not ${markLabel(moveResult.endMarkId)}.${note}`;
+    return [{ propId: moveResult.propId, atMarkId: moveResult.targetMarkId, fromMarkId: moveResult.endMarkId, label }];
+  });
+
+  const strayGhosts = result.strays.map((stray) => ({
+    propId: stray.propId,
+    atMarkId: stray.belongsMarkId,
+    fromMarkId: stray.endMarkId,
+    label: `${propName(stray.propId)} is not yours in this cue. It belongs on ${markName(stray.belongsMarkId)}.`,
+  }));
+
+  return [...moveGhosts, ...strayGhosts];
 }
