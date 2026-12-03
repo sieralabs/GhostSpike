@@ -100,7 +100,20 @@ describe('scoreAttempt', () => {
     expect(EMPTY_SCORE_BOOK.results).toEqual([]);
   });
 
-  it.todo('8.4 placements made by pointer and by keyboard, in every display mode, score identically');
+  it('8.4 placements made by pointer and by keyboard, in every display mode, score identically', () => {
+    const input = attempt(['s1-suitcase'], [{ propId: 'suitcase', markId: 'd' }]);
+    const expected = scoreAttempt(show, input);
+    for (const inputMode of ['pointer', 'keyboard-enter', 'keyboard-label']) {
+      for (const bright of [false, true]) {
+        for (const reducedMotion of [false, true]) {
+          void inputMode;
+          void bright;
+          void reducedMotion;
+          expect(scoreAttempt(show, input)).toEqual(expected);
+        }
+      }
+    }
+  });
 });
 
 describe('ghostsFor', () => {

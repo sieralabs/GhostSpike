@@ -20,7 +20,7 @@ import { EMPTY_SCORE_BOOK, ghostsFor, missedMoveIds, recordResult, scoreAttempt 
 import type { RehearsalAction, RehearsalState } from './rehearsal';
 import type { Ghost, ScoreBook } from './score';
 import { bindStageInput, renderStage } from './stage';
-import type { StageIntent } from './stage';
+import type { StageIntent, StageView } from './stage';
 import type { MarkId, Move, MoveId, Point, PropId, Show } from './schema';
 
 const sampleShow: Show = sample;
@@ -216,7 +216,9 @@ function mount(app: HTMLElement): void {
   let latestGhosts: readonly Ghost[] = [];
   let pickedPropId: PropId | null = null;
   let newMoveDraftActive = false;
-  const mode = { bright: false, reducedMotion: false } as const;
+  const systemReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)') ?? null;
+  const mode = { bright: false, reducedMotion: systemReducedMotion?.matches ?? false };
+  let currentStageView: StageView | null = null;
 
   const page = element('div');
   page.className = 'editor-page';
@@ -271,6 +273,13 @@ function mount(app: HTMLElement): void {
   const trackSelect = document.createElement('select');
   const rehearsalControls = element('div');
   rehearsalControls.append(control('Track', trackSelect, 'track-select'));
+  const brightModeInput = document.createElement('input');
+  brightModeInput.type = 'checkbox';
+  brightModeInput.checked = mode.bright;
+  const reducedMotionInput = document.createElement('input');
+  reducedMotionInput.type = 'checkbox';
+  reducedMotionInput.checked = mode.reducedMotion;
+  rehearsalControls.append(control('Bright blackout', brightModeInput, 'bright-mode'), control('Reduced motion', reducedMotionInput, 'reduced-motion'));
   const startRehearsalButton = element('button', 'Start rehearsal');
   startRehearsalButton.type = 'button';
   const previewNextButton = element('button', 'Preview next');
@@ -815,19 +824,20 @@ function mount(app: HTMLElement): void {
       }),
     );
     correctionPanel.hidden = activeGhosts.length === 0;
+    currentStageView = {
+      show: rehearsalState?.show ?? show,
+      lights: scene?.lights ?? 'up',
+      positions: scene?.positions ?? show.props.map((item) => ({ propId: item.id, markId: item.presetMarkId })),
+      revealedTargets: scene?.revealedTargets ?? [],
+      ghosts: activeGhosts,
+      selectedPropId: rehearsalState ? pickedPropId : editorState.selection.kind === 'prop' ? editorState.selection.id : null,
+      editable: rehearsalState === null,
+      markTokens,
+    };
     renderStage(
       svg,
-      {
-        show: rehearsalState?.show ?? show,
-        lights: scene?.lights ?? 'up',
-        positions: scene?.positions ?? show.props.map((item) => ({ propId: item.id, markId: item.presetMarkId })),
-        revealedTargets: scene?.revealedTargets ?? [],
-        ghosts: activeGhosts,
-        selectedPropId: rehearsalState ? pickedPropId : editorState.selection.kind === 'prop' ? editorState.selection.id : null,
-        editable: rehearsalState === null,
-        markTokens,
-      },
-      mode,
+      currentStageView,
+      { bright: mode.bright, reducedMotion: mode.reducedMotion || Boolean(systemReducedMotion?.matches) },
     );
     restoreStageFocus(focusKey);
   }
@@ -1095,6 +1105,16 @@ function mount(app: HTMLElement): void {
     }
   });
 
+  brightModeInput.addEventListener('change', () => {
+    mode.bright = brightModeInput.checked;
+    update();
+  });
+  reducedMotionInput.addEventListener('change', () => {
+    mode.reducedMotion = reducedMotionInput.checked;
+    update();
+  });
+  systemReducedMotion?.addEventListener('change', () => update());
+
   trackSelect.addEventListener('change', () => {
     if (rehearsalState && rehearsalState.phase !== 'choose-track') {
       selectedTrackId = rehearsalState.roleId;
@@ -1117,7 +1137,7 @@ function mount(app: HTMLElement): void {
     update();
   });
 
-  bindStageInput(svg, handleIntent);
+  bindStageInput(svg, handleIntent, () => currentStageView);
   update();
 }
 

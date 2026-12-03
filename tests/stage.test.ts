@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { correctionMarkerPositions } from '../src/stage';
+import sample from '../fixtures/wren-halt.show.json';
+import { correctionMarkerPositions, intentForKey } from '../src/stage';
+import type { Show } from '../src/schema';
 
 function distance(a: { x: number; y: number }, b: { x: number; y: number }): number {
   return Math.hypot(a.x - b.x, a.y - b.y);
@@ -66,5 +68,21 @@ describe('correctionMarkerPositions', () => {
     for (const [index, position] of positions.entries()) {
       for (const other of positions.slice(index + 1)) expect(distance(position, other)).toBeGreaterThanOrEqual(24);
     }
+  });
+});
+
+
+describe('intentForKey', () => {
+  const show = sample as Show;
+  const view = { show, lights: 'blackout' as const, positions: [], revealedTargets: [], ghosts: [], selectedPropId: null, editable: false };
+
+  it('maps a mark label key, case-insensitively, to a set-on-mark intent', () => {
+    expect(intentForKey('d', view)).toEqual({ type: 'set-on-mark', markId: 'd' });
+    expect(intentForKey('D', view)).toEqual({ type: 'set-on-mark', markId: 'd' });
+  });
+
+  it('ignores unknown labels and non-character keys', () => {
+    expect(intentForKey('z', view)).toBeNull();
+    expect(intentForKey('Enter', view)).toBeNull();
   });
 });
