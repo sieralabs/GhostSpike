@@ -16,9 +16,9 @@ import sample from '../fixtures/wren-halt.show.json';
 import { applyEdit, fromShow, nextId, toShow } from './editor';
 import type { Edit, EditorState } from './editor';
 import { sceneOf, startRehearsal, step as stepRehearsal } from './rehearsal';
-import { EMPTY_SCORE_BOOK, missedMoveIds, recordResult, scoreAttempt } from './score';
+import { EMPTY_SCORE_BOOK, ghostsFor, missedMoveIds, recordResult, scoreAttempt } from './score';
 import type { RehearsalAction, RehearsalState } from './rehearsal';
-import type { ScoreBook } from './score';
+import type { Ghost, ScoreBook } from './score';
 import { bindStageInput, renderStage } from './stage';
 import type { StageIntent } from './stage';
 import type { MarkId, Move, MoveId, Point, PropId, Show } from './schema';
@@ -49,6 +49,11 @@ function addStyles(): void {
     .editor-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(17rem, 22rem); gap: 1rem; align-items: start; }
     .stage-frame { border: 1px solid #38465a; border-radius: 12px; overflow: hidden; background: #111827; }
     .stage-frame svg { display: block; width: 100%; height: auto; max-height: calc(100vh - 12rem); }
+    .correction-panel { border-top: 1px solid #38465a; padding: 0.8rem 1rem; }
+    .correction-panel[hidden] { display: none; }
+    .correction-panel h2 { margin: 0 0 0.5rem; font-size: 1rem; color: #facc15; }
+    .correction-list { margin: 0; padding-left: 1.5rem; display: grid; gap: 0.4rem; line-height: 1.4; }
+    .correction-list li::marker { color: #facc15; font-weight: 700; }
     .panel { display: flex; flex-direction: column; gap: 1rem; }
     .card { border: 1px solid #38465a; border-radius: 12px; padding: 1rem; background: #111827; display: flex; flex-direction: column; gap: 0.8rem; }
     .card h2 { margin: 0; font-size: 1.1rem; }
@@ -208,6 +213,7 @@ function mount(app: HTMLElement): void {
   let selectedTrackId = '';
   let rehearsalState: RehearsalState | null = null;
   let scoreBook: ScoreBook = EMPTY_SCORE_BOOK;
+  let latestGhosts: readonly Ghost[] = [];
   let pickedPropId: PropId | null = null;
   let newMoveDraftActive = false;
   const mode = { bright: false, reducedMotion: false } as const;
@@ -242,6 +248,22 @@ function mount(app: HTMLElement): void {
 
   const panel = element('aside');
   panel.className = 'panel';
+
+  const ghostLive = element('div');
+  ghostLive.setAttribute('aria-live', 'polite');
+  ghostLive.style.position = 'absolute';
+  ghostLive.style.width = '1px';
+  ghostLive.style.height = '1px';
+  ghostLive.style.overflow = 'hidden';
+  ghostLive.style.clipPath = 'inset(50%)';
+  const correctionPanel = element('section');
+  correctionPanel.className = 'correction-panel';
+  correctionPanel.hidden = true;
+  const correctionHeading = element('h2', 'Corrections');
+  const correctionList = element('ol');
+  correctionList.className = 'correction-list';
+  correctionPanel.append(correctionHeading, correctionList);
+  stageFrame.append(ghostLive, correctionPanel);
 
   const rehearsalCard = element('section');
   rehearsalCard.className = 'card';
@@ -581,6 +603,7 @@ function mount(app: HTMLElement): void {
     if (!rehearsalState || rehearsalState.phase !== 'blackout') return;
     const result = scoreAttempt(rehearsalState.show, rehearsalState.attempt);
     scoreBook = recordResult(scoreBook, result);
+    latestGhosts = ghostsFor(rehearsalState.show, result);
     performRehearsal({ type: 'lights-up', missedMoveIds: missedMoveIds(result) });
   }
 
@@ -590,6 +613,7 @@ function mount(app: HTMLElement): void {
     const started = startRehearsal(currentShow());
     rehearsalState = stepRehearsal(started, { type: 'choose-track', roleId });
     scoreBook = EMPTY_SCORE_BOOK;
+    latestGhosts = [];
     pickedPropId = null;
     update();
   }
@@ -781,6 +805,16 @@ function mount(app: HTMLElement): void {
 
     const focusKey = stageFocusKey();
     const scene = rehearsalState ? sceneOf(rehearsalState) : null;
+    const activeGhosts = rehearsalState?.phase === 'lights-up' ? latestGhosts : [];
+    ghostLive.textContent = activeGhosts.map((ghost) => ghost.label).join(' ');
+    correctionList.replaceChildren(
+      ...activeGhosts.map((ghost) => {
+        const item = element('li', ghost.label);
+        item.setAttribute('data-correction-prop', ghost.propId);
+        return item;
+      }),
+    );
+    correctionPanel.hidden = activeGhosts.length === 0;
     renderStage(
       svg,
       {
@@ -788,7 +822,7 @@ function mount(app: HTMLElement): void {
         lights: scene?.lights ?? 'up',
         positions: scene?.positions ?? show.props.map((item) => ({ propId: item.id, markId: item.presetMarkId })),
         revealedTargets: scene?.revealedTargets ?? [],
-        ghosts: [],
+        ghosts: activeGhosts,
         selectedPropId: rehearsalState ? pickedPropId : editorState.selection.kind === 'prop' ? editorState.selection.id : null,
         editable: rehearsalState === null,
         markTokens,

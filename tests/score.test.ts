@@ -4,7 +4,7 @@
 // them first.
 import { describe, expect, it } from 'vitest';
 import sample from '../fixtures/wren-halt.show.json';
-import { EMPTY_SCORE_BOOK, missedMoveIds, recordResult, scoreAttempt } from '../src/score';
+import { EMPTY_SCORE_BOOK, ghostsFor, missedMoveIds, recordResult, scoreAttempt } from '../src/score';
 import type { Attempt, PropId, MarkId, Show } from '../src/schema';
 
 const show: Show = sample;
@@ -67,6 +67,11 @@ describe('scoreAttempt', () => {
     expect(result.strays).toEqual([{ propId: 'lantern', endMarkId: 'b', belongsMarkId: 'e', verdict: 'wrong-prop' }]);
   });
 
+  it('5.5 a non-track prop put back on its origin is not a stray', () => {
+    const result = scoreAttempt(show, attempt(['s1-suitcase'], [{ propId: 'lantern', markId: 'e' }]));
+    expect(result.strays).toEqual([]);
+  });
+
   it('5.1 Deck Right, Shift 2: swapping stool and birdcage gets neither move', () => {
     const result = scoreAttempt(
       show,
@@ -99,8 +104,47 @@ describe('scoreAttempt', () => {
 });
 
 describe('ghostsFor', () => {
-  it.todo('6.1 suitcase on B: one ghost on D, trail from B');
-  it.todo('6.2 the trail label names the prop, the correct mark and the move note');
-  it.todo('6.3 ghosts are recomputed from the result: nothing about them is stored in the ScoreBook');
-  it.todo('6.4 an all-correct attempt with no strays has no ghosts');
+  it('6.1 suitcase on B: one ghost on D, trail from B', () => {
+    const result = scoreAttempt(show, attempt(['s1-suitcase'], [{ propId: 'suitcase', markId: 'b' }]));
+    expect(ghostsFor(show, result)).toEqual([
+      {
+        propId: 'suitcase',
+        atMarkId: 'd',
+        fromMarkId: 'b',
+        label: 'Brown suitcase belongs on D (Down left), not B. The traveller sits on it in the next scene; latches face upstage.',
+      },
+    ]);
+  });
+
+  it('6.2 the trail label names the prop, the correct mark and the move note', () => {
+    const result = scoreAttempt(show, attempt(['s1-suitcase'], []));
+    const ghost = ghostsFor(show, result)[0];
+    expect(ghost?.label).toContain('Brown suitcase');
+    expect(ghost?.label).toContain('D (Down left)');
+    expect(ghost?.label).toContain('The traveller sits on it');
+    expect(ghost?.label).toBe('Brown suitcase was not moved. It belongs on D (Down left). The traveller sits on it in the next scene; latches face upstage.');
+  });
+
+  it('6.2 a wrong-prop label explains that the prop belongs elsewhere', () => {
+    const result = scoreAttempt(show, attempt(['s1-suitcase'], [{ propId: 'lantern', markId: 'b' }]));
+    const ghost = ghostsFor(show, result).find((item) => item.propId === 'lantern');
+    expect(ghost).toEqual({
+      propId: 'lantern',
+      atMarkId: 'e',
+      fromMarkId: 'b',
+      label: 'Signal lantern is not yours in this cue. It belongs on E (Up left).',
+    });
+  });
+
+  it('6.3 ghosts are recomputed from the result: nothing about them is stored in the ScoreBook', () => {
+    const result = scoreAttempt(show, attempt(['s1-suitcase'], [{ propId: 'suitcase', markId: 'b' }]));
+    const book = recordResult(EMPTY_SCORE_BOOK, result);
+    expect(ghostsFor(show, result)).toEqual(ghostsFor(show, result));
+    expect(JSON.stringify(book)).not.toContain('belongs on D');
+  });
+
+  it('6.4 an all-correct attempt with no strays has no ghosts', () => {
+    const result = scoreAttempt(show, attempt(['s1-suitcase'], [{ propId: 'suitcase', markId: 'd' }]));
+    expect(ghostsFor(show, result)).toEqual([]);
+  });
 });

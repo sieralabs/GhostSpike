@@ -64,6 +64,70 @@ const PROP_OFFSETS: readonly Point[] = [
   { x: -44, y: -44 },
 ];
 
+const MARKER_RADIUS = 13;
+const MARKER_SPACING = 24;
+
+function clampMarkerCoordinate(value: number, extent: number): number {
+  if (extent < MARKER_RADIUS * 2) return extent / 2;
+  return Math.min(extent - MARKER_RADIUS, Math.max(MARKER_RADIUS, value));
+}
+
+function markerKey(point: Point): string {
+  return `${Math.round(point.x * 100)}:${Math.round(point.y * 100)}`;
+}
+
+function markersOverlap(a: Point, b: Point): boolean {
+  return Math.hypot(a.x - b.x, a.y - b.y) < MARKER_SPACING;
+}
+
+function* markerOffsets(width: number, depth: number): Generator<Point> {
+  yield { x: 0, y: 0 };
+  const steps = Math.max(1, Math.ceil(Math.max(width, depth) / MARKER_SPACING) + 1);
+  for (let ring = 1; ring <= steps; ring += 1) {
+    const ringOffsets: Point[] = [];
+    for (let x = -ring; x <= ring; x += 1) {
+      for (let y = -ring; y <= ring; y += 1) {
+        if (Math.max(Math.abs(x), Math.abs(y)) === ring) ringOffsets.push({ x: x * MARKER_SPACING, y: y * MARKER_SPACING });
+      }
+    }
+    ringOffsets.sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y) || b.y - a.y || a.x - b.x);
+    yield* ringOffsets;
+  }
+}
+
+export function correctionMarkerPositions(anchors: readonly Point[], width: number, depth: number): readonly Point[] {
+  const clamped = anchors.map((anchor) => ({
+    x: clampMarkerCoordinate(anchor.x, width),
+    y: clampMarkerCoordinate(anchor.y, depth),
+  }));
+  const reserved = new Set(clamped.map(markerKey));
+  const placed: Point[] = [];
+
+  return clamped.map((anchor) => {
+    const anchorKey = markerKey(anchor);
+    const fits = (candidate: Point): boolean => {
+      const key = markerKey(candidate);
+      const reservedByAnother = reserved.has(key) && key !== anchorKey;
+      return !reservedByAnother && !placed.some((other) => markersOverlap(candidate, other));
+    };
+    let position = anchor;
+    if (!fits(position)) {
+      for (const offset of markerOffsets(width, depth)) {
+        const candidate = {
+          x: clampMarkerCoordinate(anchor.x + offset.x, width),
+          y: clampMarkerCoordinate(anchor.y + offset.y, depth),
+        };
+        if (fits(candidate)) {
+          position = candidate;
+          break;
+        }
+      }
+    }
+    placed.push(position);
+    return position;
+  });
+}
+
 function svgElement<K extends keyof SVGElementTagNameMap>(tag: K): SVGElementTagNameMap[K] {
   return document.createElementNS(SVG_NAMESPACE, tag) as SVGElementTagNameMap[K];
 }
@@ -251,6 +315,93 @@ export function renderStage(svg: SVGSVGElement, view: StageView, mode: DisplayMo
     label.setAttribute('pointer-events', 'none');
     node.append(label);
     propsLayer.append(node);
+  }
+
+  if (view.ghosts.length > 0) {
+    const defs = svgElement('defs');
+    const marker = svgElement('marker');
+    marker.setAttribute('id', 'ghost-arrowhead');
+    marker.setAttribute('markerWidth', '8');
+    marker.setAttribute('markerHeight', '8');
+    marker.setAttribute('refX', '7');
+    marker.setAttribute('refY', '4');
+    marker.setAttribute('orient', 'auto');
+    const arrow = svgElement('path');
+    arrow.setAttribute('d', 'M 0 0 L 8 4 L 0 8 z');
+    arrow.setAttribute('fill', '#facc15');
+    marker.append(arrow);
+    defs.append(marker);
+    root.append(defs);
+
+    const ghostsLayer = svgElement('g');
+    ghostsLayer.setAttribute('data-layer', 'ghosts');
+    root.append(ghostsLayer);
+
+    const visibleGhosts = view.ghosts.flatMap((ghost) => {
+      const fromMark = marksById.get(ghost.fromMarkId);
+      const atMark = marksById.get(ghost.atMarkId);
+      return fromMark && atMark ? [{ ghost, fromMark, atMark }] : [];
+    });
+    const markerPositions = correctionMarkerPositions(
+      visibleGhosts.map(({ fromMark, atMark }) => ({
+        x: (fromMark.position.x + atMark.position.x) / 2,
+        y: (fromMark.position.y + atMark.position.y) / 2,
+      })),
+      width,
+      depth,
+    );
+
+    for (const [ghostIndex, { ghost, fromMark, atMark }] of visibleGhosts.entries()) {
+      const group = svgElement('g');
+      group.setAttribute('data-ghost-prop', ghost.propId);
+      group.setAttribute('aria-label', ghost.label);
+
+      if (ghost.fromMarkId !== ghost.atMarkId) {
+        const trail = svgElement('line');
+        trail.setAttribute('x1', String(fromMark.position.x));
+        trail.setAttribute('y1', String(fromMark.position.y));
+        trail.setAttribute('x2', String(atMark.position.x));
+        trail.setAttribute('y2', String(atMark.position.y));
+        trail.setAttribute('stroke', '#facc15');
+        trail.setAttribute('stroke-width', '3');
+        trail.setAttribute('stroke-dasharray', '9 7');
+        trail.setAttribute('marker-end', 'url(#ghost-arrowhead)');
+        trail.setAttribute('pointer-events', 'none');
+        group.append(trail);
+      }
+
+      const ghostNode = svgElement('g');
+      ghostNode.setAttribute('transform', pointTransform(atMark.position.x, atMark.position.y));
+      const body = svgElement('circle');
+      body.setAttribute('r', '14');
+      body.setAttribute('fill', propFill);
+      body.setAttribute('opacity', '0.35');
+      body.setAttribute('stroke', '#facc15');
+      body.setAttribute('stroke-width', '3');
+      body.setAttribute('stroke-dasharray', '4 4');
+      body.setAttribute('pointer-events', 'none');
+      ghostNode.append(body);
+      group.append(ghostNode);
+
+      const markerPosition = markerPositions[ghostIndex] ?? { x: width / 2, y: depth / 2 };
+      const markerBadge = svgElement('g');
+      markerBadge.setAttribute('transform', pointTransform(markerPosition.x, markerPosition.y));
+      markerBadge.setAttribute('pointer-events', 'none');
+      const badgeCircle = svgElement('circle');
+      badgeCircle.setAttribute('r', '11');
+      badgeCircle.setAttribute('fill', '#111827');
+      badgeCircle.setAttribute('stroke', '#facc15');
+      badgeCircle.setAttribute('stroke-width', '2');
+      markerBadge.append(badgeCircle);
+      const badgeText = setText(svgElement('text'), String(ghostIndex + 1), 0, 4);
+      badgeText.setAttribute('fill', '#facc15');
+      badgeText.setAttribute('font-size', '11');
+      badgeText.setAttribute('font-weight', '700');
+      badgeText.setAttribute('text-anchor', 'middle');
+      markerBadge.append(badgeText);
+      group.append(markerBadge);
+      ghostsLayer.append(group);
+    }
   }
 }
 
