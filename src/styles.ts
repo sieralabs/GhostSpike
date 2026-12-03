@@ -22,7 +22,11 @@
  *   is sized to fit the viewport under the header (--chrome), never narrower
  *   than 20rem. Nothing is sticky except the header. The scrollbar gutter
  *   is reserved on both edges so the centre never jumps and stays the window
- *   centre.
+ *   centre. The sidebar keeps the Rehearsal card always open but compact
+ *   (tighter padding, gaps and controls, shorter hint), while the other
+ *   cards (Spike marks, Props, Crew roles, Cues, Moves) are an accordion:
+ *   each collapses to its heading button and starts closed, so the sidebar
+ *   stays short and the user opens only the section they need.
  * - Pure data: no DOM access and no imports. main.ts adds it to the page.
  */
 
@@ -182,7 +186,38 @@ export const APP_STYLES = `
   .card form { display: flex; flex-direction: column; gap: 0.6rem; }
   .card h2 { margin: 0; font-family: var(--display); font-size: 1.15rem; letter-spacing: 0.03em; color: var(--brass-bright); display: flex; align-items: center; gap: 0.5rem; }
   .card h2::before { content: ''; width: 0.55rem; height: 0.55rem; border-radius: 2px; background: var(--brass); box-shadow: 0 0 10px rgba(232, 177, 90, 0.6); }
-  .rehearsal-card { border-color: rgba(232, 177, 90, 0.45); }
+  .rehearsal-card { border-color: rgba(232, 177, 90, 0.45); padding: 0.7rem 0.85rem 0.8rem; gap: 0.5rem; }
+  .rehearsal-card .control-stack { gap: 0.45rem; }
+  .rehearsal-card .mode-toggles { gap: 0.4rem; }
+  .rehearsal-card .check { min-height: 2rem; padding: 0.35rem 0.55rem; }
+  .rehearsal-card .rehearsal-actions { gap: 0.4rem; }
+  .rehearsal-card .rehearsal-actions button { min-height: 2rem; padding: 0.35rem 0.5rem; font-size: 0.88rem; }
+  .rehearsal-card .hint { font-size: 0.8rem; line-height: 1.4; }
+  .card-toggle {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    padding: 0;
+    min-height: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    text-align: left;
+    font-family: var(--display);
+    font-size: 1.15rem;
+    font-weight: 400;
+    letter-spacing: 0.03em;
+    color: var(--brass-bright);
+    cursor: pointer;
+  }
+  .card-toggle::before { content: ''; width: 0.55rem; height: 0.55rem; border-radius: 2px; background: var(--brass); box-shadow: 0 0 10px rgba(232, 177, 90, 0.6); flex: none; }
+  .card-toggle::after { content: '▸'; margin-left: auto; color: var(--ink-muted); font-size: 0.9rem; transition: transform 160ms ease; }
+  .card-toggle[aria-expanded='true']::after { transform: rotate(90deg); }
+  .card-toggle:hover:not(:disabled) { border-color: transparent; box-shadow: none; }
+  .card-body { display: flex; flex-direction: column; gap: 0.75rem; }
+  .card-body[hidden] { display: none; }
   .control-stack { display: flex; flex-direction: column; gap: 0.6rem; }
   .control { display: flex; flex-direction: column; gap: 0.3rem; }
   .control label, .control span { color: var(--ink-muted); font-size: 0.8rem; font-weight: 600; letter-spacing: 0.03em; }
