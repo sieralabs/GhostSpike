@@ -214,6 +214,7 @@ export function applyEdit(state: EditorState, edit: Edit): EditResult {
 
   switch (edit.type) {
     case 'set-title':
+      if (show.title === edit.title) return ok(state);
       return ok({ ...state, show: { ...show, title: edit.title } });
 
     case 'add-mark': {
