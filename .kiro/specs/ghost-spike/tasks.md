@@ -23,7 +23,7 @@ deadline 5 Dec 2026, 05:00 WIB):
   prop, a single-error retry, an edited mark, identical scoring in every
   mode, and print and export in a clean browser.
 
-- [ ] 1. Schema and fixture
+- [x] 1. Schema and fixture
   - Implement `validateShow`, `positionsBefore` and `positionsAfter` in
     `src/schema.ts`: shape, unique IDs, resolved references, at most one move
     per prop per cue, no move to the mark its prop already stands on, and the
@@ -37,7 +37,7 @@ deadline 5 Dec 2026, 05:00 WIB):
   - Depends on: none.
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5_
 
-- [ ] 2. Stage editor
+- [x] 2. Stage editor
   - Implement `fromShow`, `toShow`, `nextId` and the title, mark and prop
     edits of `applyEdit` in `src/editor.ts`, refusing edits that would leave
     a dangling reference.
@@ -50,7 +50,7 @@ deadline 5 Dec 2026, 05:00 WIB):
   - Depends on: 1.
   - _Requirements: 2.1, 2.2, 2.3, 2.4, 2.5, 3.3_
 
-- [ ] 3. Cue and role editor
+- [x] 3. Cue and role editor
   - Add the role, cue and move edits to `applyEdit`: add, rename, remove,
     `set-move-target` and `set-move-note`, with IDs from `nextId`.
   - Add the cue and role panels to `src/main.ts`: labelled form controls,
@@ -59,7 +59,7 @@ deadline 5 Dec 2026, 05:00 WIB):
   - Depends on: 2.
   - _Requirements: 3.1, 3.2_
 
-- [ ] 4. Playback state
+- [x] 4. Playback state
   - Implement `startRehearsal`, `step` and `sceneOf` in `src/rehearsal.ts`
     following the state machine and the scene table in `design.md`: snapshot
     at start, one-time preview, blackout with no revealed targets, lights up,
@@ -71,7 +71,7 @@ deadline 5 Dec 2026, 05:00 WIB):
   - Depends on: 1.
   - _Requirements: 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 7.1, 7.2, 7.4, 3.4_
 
-- [ ] 5. Scoring
+- [x] 5. Scoring
   - Implement `scoreAttempt`, `missedMoveIds` and `recordResult` in
     `src/score.ts` per the verdict table in `design.md`, comparing IDs only.
   - Wire lights up in `src/main.ts`: score the attempt, record it, then step
@@ -85,7 +85,7 @@ deadline 5 Dec 2026, 05:00 WIB):
   - Depends on: 1, 4.
   - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 7.3, 3.2_
 
-- [ ] 6. Ghosts
+- [x] 6. Ghosts
   - Implement `ghostsFor` in `src/score.ts` with the label templates in
     `design.md`.
   - Draw ghosts, dashed trails with arrowheads and their labels in
@@ -95,7 +95,7 @@ deadline 5 Dec 2026, 05:00 WIB):
   - Depends on: 2, 5.
   - _Requirements: 6.1, 6.2, 6.3, 6.4_
 
-- [ ] 7. Keyboard and bright mode
+- [x] 7. Keyboard and bright mode
   - Make props and marks focusable SVG buttons with a visible focus ring;
     implement `intentForKey` so a mark's label key sets the picked prop on
     that mark.
@@ -109,7 +109,7 @@ deadline 5 Dec 2026, 05:00 WIB):
   - Depends on: 4, 6.
   - _Requirements: 8.1, 8.2, 8.3, 8.4, 4.3_
 
-- [ ] 8. Import and export
+- [x] 8. Import and export
   - Implement `serializeShow` and `parseShowJson` (refuse files over 1 MB,
     then parse, then `validateShow`) in `src/schema.ts`.
   - Add export (local object URL and download link) and import (file input;
@@ -118,7 +118,7 @@ deadline 5 Dec 2026, 05:00 WIB):
   - Depends on: 1, 3.
   - _Requirements: 9.1, 9.2, 9.3, 9.4_
 
-- [ ] 9. Print
+- [x] 9. Print
   - Implement `buildCueCard`, `renderCueCard` and `printCueCard` in
     `src/print.ts`, with a print stylesheet that prints only the card and a
     line saying it is for offstage rehearsal.
@@ -127,7 +127,7 @@ deadline 5 Dec 2026, 05:00 WIB):
   - Depends on: 5.
   - _Requirements: 10.1, 10.2, 10.3, 11.4_
 
-- [ ] 10. Integration and tests
+- [x] 10. Integration and tests
   - Add an end-to-end test of editor → rehearsal → scoring → ghost → cue card
     that follows the demo path in `fixtures/README.md`.
   - Add the production Content Security Policy to the built `index.html`

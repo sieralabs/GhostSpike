@@ -48,21 +48,21 @@ puzzle. The sample show and its demo path are in
 
 ## Status
 
-Status on 2 Dec 2026: **skeleton**. The architecture, contracts, data, tests
-and Kiro setup are in place; the features land in ten small packets.
+Status on 3 Dec 2026: **feature complete**. Packets 1–10 are implemented:
+schema validation, editor, rehearsal, scoring, ghosts, accessible modes,
+local import/export, printable cue cards, integration coverage and the static
+production build. GhostSpike is for offstage rehearsal, not for use during a
+performance.
 
 | Part | State |
 | --- | --- |
-| Module contracts in `src/` | Done: each module states its contract and exports typed stubs |
-| Original sample show | Done: `fixtures/wren-halt.show.json`, checked by `tests/fixture.test.ts` |
-| Guardrail tests | Done: layering, DOM-free core, no geometry in scoring, no network, no HTML sinks |
-| Kiro spec, steering and hooks | Done: in use, and the hooks are shown firing in [`docs/kiro-workflow.md`](docs/kiro-workflow.md) |
-| Schema validation, editor, rehearsal, scoring, ghosts, modes, import and export, print | Planned: packets 1 to 9 in [`tasks.md`](.kiro/specs/ghost-spike/tasks.md) |
-| Hosted no-login URL | Planned: packet 10, GitHub Pages |
-
-Today `npm run dev` shows a summary of the sample show, which proves the
-toolchain from source to browser. Every stub throws an error naming the
-packet that implements it.
+| Schema validation and fixture | Done |
+| Stage, cue and role editor | Done |
+| Rehearsal playback, scoring, retry and ghosts | Done |
+| Keyboard, bright mode and reduced motion | Done |
+| Local import/export | Done |
+| Printable cue card | Done |
+| Hosted no-login URL | Done: https://sieralabs.github.io/GhostSpike/ |
 
 ## Architecture
 
@@ -154,9 +154,9 @@ npm run guard       # commit guard: what the next commit would contain
 | `tests/fixture.test.ts` | The sample show is consistent and contains the demo cases | Live |
 | `tests/architecture.test.ts` | Folder map and contracts, layering, DOM-free core, no geometry in scoring, no network, no HTML sinks | Live |
 | `tests/guard.test.ts` | The commit guard's matching | Live |
-| `tests/editor.test.ts` | Editor round trip, retargeting one move, refused edits | Todo (packets 2, 3, 8) |
-| `tests/score.test.ts` | Verdicts, "the wrong prop cannot count", "proximity cannot count", ghosts, identical results across modes | Todo (packets 5, 6, 7) |
-| `tests/retry.test.ts` | Preview, hidden targets in blackout, retry of only the missed move, edit then rerun | Todo (packets 4, 5) |
+| `tests/editor.test.ts` | Editor round trip, retargeting one move, refused edits | Live |
+| `tests/score.test.ts` | Verdicts, "the wrong prop cannot count", "proximity cannot count", ghosts, identical results across modes | Live |
+| `tests/retry.test.ts` | Preview, hidden targets in blackout, retry of only the missed move, edit then rerun | Live |
 
 Each todo is named after the acceptance criterion it covers, for example
 `5.2 the wrong prop cannot count`, so a test maps straight back to

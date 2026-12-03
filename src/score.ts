@@ -22,7 +22,7 @@
  *   in every display and input mode. Imports only schema.ts.
  */
 
-import { notImplemented, positionsAfter, positionsBefore } from './schema';
+import { positionsAfter, positionsBefore } from './schema';
 import type { Attempt, CueId, MarkId, MoveId, PropId, RoleId, Show } from './schema';
 
 export interface MoveResult {

@@ -443,12 +443,3 @@ export function positionsAfter(show: Show, cueId: CueId): ReadonlyMap<PropId, Ma
   }
   throw new Error(`unknown cue ID: ${cueId}`);
 }
-
-/**
- * Skeleton helper: every unimplemented contract throws through here, naming
- * the packet in .kiro/specs/ghost-spike/tasks.md that implements it. Delete it
- * once no stub is left.
- */
-export function notImplemented(name: string, packet: number): never {
-  throw new Error(`${name} is not implemented yet (packet ${packet} in .kiro/specs/ghost-spike/tasks.md)`);
-}
