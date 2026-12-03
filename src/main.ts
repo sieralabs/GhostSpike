@@ -7,17 +7,19 @@
  *   and asks stage.ts and print.ts to draw. It holds no rules of its own.
  * - Data flow: editor -> show snapshot -> rehearsal -> attempt -> score ->
  *   result -> ghosts on the stage -> cue card.
- * - Packets 2 and 3: mount the sample show in the stage editor. Mark, prop,
- *   role, cue and move form controls become Edit values; rehearsal and scoring
- *   containers remain out of this editor state until their packets land.
+ * - Packets 2 to 4: mount the sample show in the stage editor and wire the
+ *   rehearsal phase machine. Editor and rehearsal snapshots stay separate;
+ *   scoring is wired in packet 5.
  */
 
 import sample from '../fixtures/wren-halt.show.json';
 import { applyEdit, fromShow, nextId, toShow } from './editor';
 import type { Edit, EditorState } from './editor';
+import { sceneOf, startRehearsal, step as stepRehearsal } from './rehearsal';
+import type { RehearsalAction, RehearsalState } from './rehearsal';
 import { bindStageInput, renderStage } from './stage';
 import type { StageIntent } from './stage';
-import type { Move, Point, Show } from './schema';
+import type { Move, Point, PropId, Show } from './schema';
 
 const sampleShow: Show = sample;
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
@@ -117,6 +119,9 @@ function mount(app: HTMLElement): void {
   let lastCueControlId = '';
   let lastMoveControlId = '';
   let selectedRoleId = '';
+  let selectedTrackId = '';
+  let rehearsalState: RehearsalState | null = null;
+  let pickedPropId: PropId | null = null;
   const mode = { bright: false, reducedMotion: false } as const;
 
   const page = element('div');
@@ -149,6 +154,35 @@ function mount(app: HTMLElement): void {
 
   const panel = element('aside');
   panel.className = 'panel';
+
+  const rehearsalCard = element('section');
+  rehearsalCard.className = 'card';
+  const rehearsalHeading = element('h2', 'Rehearsal');
+  const trackSelect = document.createElement('select');
+  const rehearsalControls = element('div');
+  rehearsalControls.append(control('Track', trackSelect, 'track-select'));
+  const startRehearsalButton = element('button', 'Start rehearsal');
+  startRehearsalButton.type = 'button';
+  const previewNextButton = element('button', 'Preview next');
+  previewNextButton.type = 'button';
+  const lightsUpButton = element('button', 'Lights up');
+  lightsUpButton.type = 'button';
+  const retryButton = element('button', 'Retry missed moves');
+  retryButton.type = 'button';
+  const nextCueButton = element('button', 'Next cue');
+  nextCueButton.type = 'button';
+  const restartButton = element('button', 'Restart');
+  restartButton.type = 'button';
+  const backToEditorButton = element('button', 'Back to editor');
+  backToEditorButton.type = 'button';
+  const rehearsalButtons = element('div');
+  rehearsalButtons.className = 'button-row';
+  rehearsalButtons.append(startRehearsalButton, previewNextButton, lightsUpButton, retryButton, nextCueButton, restartButton, backToEditorButton);
+  const rehearsalStatus = element('p', 'Choose a track and start a rehearsal.');
+  rehearsalStatus.className = 'hint';
+  const rehearsalHint = element('p', 'Packet 4 uses scene playback without scoring; lights up currently treats the attempt as correct until packet 5.');
+  rehearsalHint.className = 'hint';
+  rehearsalCard.append(rehearsalHeading, rehearsalControls, rehearsalButtons, rehearsalStatus, rehearsalHint);
 
   const markCard = element('section');
   markCard.className = 'card';
@@ -290,7 +324,7 @@ function mount(app: HTMLElement): void {
   moveHint.className = 'hint';
   moveCard.append(moveHeading, moveForm, addMoveForm, moveHint);
 
-  panel.append(markCard, propCard, roleCard, cueCard, moveCard);
+  panel.append(rehearsalCard, markCard, propCard, roleCard, cueCard, moveCard);
   layout.append(stageFrame, panel);
   page.append(header, error, layout);
   app.replaceChildren(page);
@@ -382,6 +416,7 @@ function mount(app: HTMLElement): void {
   function rebuildRoleOptions(show: Show, selectedId: string): void {
     roleSelect.replaceChildren(...show.roles.map((role) => option(role.id, role.name)));
     roleSelect.value = selectedId;
+    trackSelect.replaceChildren(...show.roles.map((role) => option(role.id, role.name)));
     newMoveRoleSelect.replaceChildren(...show.roles.map((role) => option(role.id, role.name)));
   }
 
@@ -430,6 +465,44 @@ function mount(app: HTMLElement): void {
     }
   }
 
+  function performRehearsal(action: RehearsalAction): boolean {
+    if (!rehearsalState) return false;
+    const next = stepRehearsal(rehearsalState, action);
+    if (next === rehearsalState) return false;
+    rehearsalState = next;
+    if (rehearsalState.phase !== 'blackout') pickedPropId = null;
+    update();
+    return true;
+  }
+
+  function startTrackRehearsal(): void {
+    const roleId = trackSelect.value;
+    if (!currentShow().roles.some((role) => role.id === roleId)) return;
+    const started = startRehearsal(currentShow());
+    rehearsalState = stepRehearsal(started, { type: 'choose-track', roleId });
+    pickedPropId = null;
+    update();
+  }
+
+  function rehearsalStatusText(state: RehearsalState | null): string {
+    if (!state) return 'Choose a track and start a rehearsal.';
+    const cue = state.phase === 'blackout' || state.phase === 'lights-up' ? state.show.cues[state.cueIndex] : undefined;
+    switch (state.phase) {
+      case 'choose-track':
+        return 'Choose a track for the next rehearsal run.';
+      case 'preview': {
+        const total = state.show.cues.reduce((count, item) => count + item.moves.filter((move) => move.roleId === state.roleId).length, 0);
+        return `Previewing the track: move ${state.step + 1} of ${total}.`;
+      }
+      case 'blackout':
+        return `Blackout: ${cue?.label ?? 'cue'} — ${cue?.standby ?? 'standby'} (attempt ${state.attempt.attemptNo}).`;
+      case 'lights-up':
+        return `Lights up: ${cue?.label ?? 'cue'}; ${state.missedMoveIds.length} move${state.missedMoveIds.length === 1 ? '' : 's'} missed.`;
+      case 'complete':
+        return 'Rehearsal complete.';
+    }
+  }
+
   function update(): void {
     const show = currentShow();
     updateMarkTokens(show);
@@ -439,6 +512,7 @@ function mount(app: HTMLElement): void {
     const prop = show.props.find((item) => item.id === propId);
     selectedRoleId = currentRoleId(show);
     const roleId = selectedRoleId;
+    if (!show.roles.some((item) => item.id === selectedTrackId)) selectedTrackId = roleId || (show.roles[0]?.id ?? '');
     const role = show.roles.find((item) => item.id === roleId);
     const cueId = selectedCueId(show);
     const cue = show.cues.find((item) => item.id === cueId);
@@ -479,6 +553,7 @@ function mount(app: HTMLElement): void {
     rebuildMarkOptions(show, markId);
     rebuildPropOptions(show, propId);
     rebuildRoleOptions(show, roleId);
+    trackSelect.value = selectedTrackId;
     rebuildCueOptions(show, cueId);
     rebuildMoveOptions(show, cue, moveId);
 
@@ -546,19 +621,36 @@ function mount(app: HTMLElement): void {
     newMoveNoteInput.disabled = !canAddMove;
     moveHeading.textContent = cue ? `Moves in ${cue.label}` : 'Moves in selected cue';
 
+    if (rehearsalState) {
+      if (panel.children.length !== 1 || panel.firstElementChild !== rehearsalCard) panel.replaceChildren(rehearsalCard);
+    } else if (panel.children.length !== 6) {
+      panel.replaceChildren(rehearsalCard, markCard, propCard, roleCard, cueCard, moveCard);
+    }
+
+    const rehearsalPhase = rehearsalState?.phase ?? null;
+    startRehearsalButton.disabled = !selectedTrackId || (rehearsalPhase !== null && rehearsalPhase !== 'choose-track');
+    previewNextButton.disabled = rehearsalPhase !== 'preview';
+    lightsUpButton.disabled = rehearsalPhase !== 'blackout';
+    retryButton.disabled = !(rehearsalState?.phase === 'lights-up' && rehearsalState.missedMoveIds.length > 0);
+    nextCueButton.disabled = !(rehearsalState?.phase === 'lights-up' && rehearsalState.missedMoveIds.length === 0);
+    restartButton.disabled = rehearsalPhase !== 'complete';
+    backToEditorButton.disabled = rehearsalPhase === null;
+    rehearsalStatus.textContent = rehearsalStatusText(rehearsalState);
+
     renderError();
 
     const focusKey = stageFocusKey();
+    const scene = rehearsalState ? sceneOf(rehearsalState) : null;
     renderStage(
       svg,
       {
-        show,
-        lights: 'up',
-        positions: show.props.map((item) => ({ propId: item.id, markId: item.presetMarkId })),
-        revealedTargets: [],
+        show: rehearsalState?.show ?? show,
+        lights: scene?.lights ?? 'up',
+        positions: scene?.positions ?? show.props.map((item) => ({ propId: item.id, markId: item.presetMarkId })),
+        revealedTargets: scene?.revealedTargets ?? [],
         ghosts: [],
-        selectedPropId: editorState.selection.kind === 'prop' ? editorState.selection.id : null,
-        editable: true,
+        selectedPropId: rehearsalState ? pickedPropId : editorState.selection.kind === 'prop' ? editorState.selection.id : null,
+        editable: rehearsalState === null,
         markTokens,
       },
       mode,
@@ -585,6 +677,22 @@ function mount(app: HTMLElement): void {
   }
 
   function handleIntent(intent: StageIntent): void {
+    if (rehearsalState) {
+      if (intent.type === 'pick-prop') {
+        const scene = sceneOf(rehearsalState);
+        if (scene.movableProps.includes(intent.propId)) {
+          pickedPropId = intent.propId;
+          update();
+        }
+        return;
+      }
+      if (intent.type === 'set-on-mark' && pickedPropId) {
+        const propId = pickedPropId;
+        pickedPropId = null;
+        performRehearsal({ type: 'place', propId, markId: intent.markId });
+      }
+      return;
+    }
     switch (intent.type) {
       case 'add-mark':
         addMarkAt(intent.position);
@@ -789,6 +897,23 @@ function mount(app: HTMLElement): void {
       newMoveNoteInput.value = '';
       dispatch({ type: 'select', selection: { kind: 'move', id } });
     }
+  });
+
+  trackSelect.addEventListener('change', () => {
+    selectedTrackId = trackSelect.value;
+    update();
+  });
+
+  startRehearsalButton.addEventListener('click', startTrackRehearsal);
+  previewNextButton.addEventListener('click', () => performRehearsal({ type: 'preview-next' }));
+  lightsUpButton.addEventListener('click', () => performRehearsal({ type: 'lights-up', missedMoveIds: [] }));
+  retryButton.addEventListener('click', () => performRehearsal({ type: 'retry' }));
+  nextCueButton.addEventListener('click', () => performRehearsal({ type: 'next-cue' }));
+  restartButton.addEventListener('click', () => performRehearsal({ type: 'restart' }));
+  backToEditorButton.addEventListener('click', () => {
+    rehearsalState = null;
+    pickedPropId = null;
+    update();
   });
 
   bindStageInput(svg, handleIntent);
