@@ -553,20 +553,20 @@ export function bindStageInput(
       return;
     }
 
+    const view = viewForKey();
+    const keyIntent = view && !event.ctrlKey && !event.metaKey && !event.altKey ? intentForKey(event.key, view) : null;
+    if (keyIntent) {
+      onIntent(keyIntent);
+      event.preventDefault();
+      return;
+    }
+
     if (!markNode) return;
     const markId = markNode.getAttribute('data-mark-id');
     if (!markId) return;
 
     if (event.key === 'Enter' || event.key === ' ') {
       onIntent({ type: 'set-on-mark', markId });
-      event.preventDefault();
-      return;
-    }
-
-    const view = viewForKey();
-    const keyIntent = view && !event.ctrlKey && !event.metaKey && !event.altKey ? intentForKey(event.key, view) : null;
-    if (keyIntent) {
-      onIntent(keyIntent);
       event.preventDefault();
       return;
     }
