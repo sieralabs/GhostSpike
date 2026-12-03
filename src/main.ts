@@ -201,6 +201,7 @@ function mount(app: HTMLElement): void {
   let lastCueControlId = '';
   let lastMoveControlId = '';
   let selectedRoleId = '';
+  let resetNewMoveDraft = true;
   const mode = { bright: false, reducedMotion: false } as const;
 
   const page = element('div');
@@ -534,6 +535,7 @@ function mount(app: HTMLElement): void {
       select.removeAttribute('data-removed-draft');
     }
     newMoveNoteInput.value = '';
+    resetNewMoveDraft = true;
   }
 
   function update(): void {
@@ -616,7 +618,7 @@ function mount(app: HTMLElement): void {
 
     restoreDraftSelectValue(
       newMoveRoleSelect,
-      dirtyControls.has(newMoveRoleSelect),
+      !resetNewMoveDraft || dirtyControls.has(newMoveRoleSelect),
       pendingNewMoveRole,
       Boolean(pendingNewMoveRole && show.roles.some((item) => item.id === pendingNewMoveRole)),
       show.roles.some((item) => item.id === roleId) ? roleId : '',
@@ -624,7 +626,7 @@ function mount(app: HTMLElement): void {
     );
     restoreDraftSelectValue(
       newMovePropSelect,
-      dirtyControls.has(newMovePropSelect),
+      !resetNewMoveDraft || dirtyControls.has(newMovePropSelect),
       pendingNewMoveProp,
       Boolean(pendingNewMoveProp && show.props.some((item) => item.id === pendingNewMoveProp)),
       show.props.some((item) => item.id === propId) ? propId : '',
@@ -632,12 +634,13 @@ function mount(app: HTMLElement): void {
     );
     restoreDraftSelectValue(
       newMoveTargetSelect,
-      dirtyControls.has(newMoveTargetSelect),
+      !resetNewMoveDraft || dirtyControls.has(newMoveTargetSelect),
       pendingNewMoveTarget,
       Boolean(pendingNewMoveTarget && show.marks.some((item) => item.id === pendingNewMoveTarget)),
       show.marks.some((item) => item.id === markId) ? markId : '',
       'mark',
     );
+    resetNewMoveDraft = false;
 
     applyMarkButton.disabled = !mark;
     removeMarkButton.disabled = !mark;
