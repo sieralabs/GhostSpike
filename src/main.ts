@@ -19,6 +19,7 @@ import { sceneOf, startRehearsal, step as stepRehearsal } from './rehearsal';
 import { EMPTY_SCORE_BOOK, ghostsFor, missedMoveIds, recordResult, scoreAttempt } from './score';
 import type { RehearsalAction, RehearsalState } from './rehearsal';
 import type { Ghost, ScoreBook } from './score';
+import { buildCueCard, printCueCard } from './print';
 import { bindStageInput, renderStage } from './stage';
 import type { StageIntent, StageView } from './stage';
 import { MAX_SHOW_FILE_BYTES, parseShowJson, serializeShow } from './schema';
@@ -66,6 +67,8 @@ function addStyles(): void {
     .error[hidden] { display: none; }
     svg [role='button'] { cursor: pointer; }
     svg [role='button']:focus-visible { outline: 3px solid #facc15; outline-offset: 4px; }
+    #print-cue-card { display: none; }
+    @media print { .editor-page { display: none !important; } #print-cue-card { display: block !important; color: #000; font-family: serif; } }
     @media (max-width: 900px) { .editor-layout { grid-template-columns: 1fr; } }
   `;
   document.head.append(style);
@@ -297,13 +300,15 @@ function mount(app: HTMLElement): void {
   retryButton.type = 'button';
   const nextCueButton = element('button', 'Next cue');
   nextCueButton.type = 'button';
+  const printCardButton = element('button', 'Print cue card');
+  printCardButton.type = 'button';
   const restartButton = element('button', 'Restart');
   restartButton.type = 'button';
   const backToEditorButton = element('button', 'Back to editor');
   backToEditorButton.type = 'button';
   const rehearsalButtons = element('div');
   rehearsalButtons.className = 'button-row';
-  rehearsalButtons.append(startRehearsalButton, previewNextButton, lightsUpButton, retryButton, nextCueButton, restartButton, backToEditorButton);
+  rehearsalButtons.append(startRehearsalButton, previewNextButton, lightsUpButton, retryButton, nextCueButton, printCardButton, restartButton, backToEditorButton);
   const rehearsalStatus = element('p', 'Choose a track and start a rehearsal.');
   rehearsalStatus.className = 'hint';
   const rehearsalHint = element('p', 'Lights up scores prop and mark IDs only, records the attempt, and retries exactly the moves that were not correct.');
@@ -813,6 +818,7 @@ function mount(app: HTMLElement): void {
     lightsUpButton.disabled = rehearsalPhase !== 'blackout';
     retryButton.disabled = !(rehearsalState?.phase === 'lights-up' && rehearsalState.missedMoveIds.length > 0);
     nextCueButton.disabled = !(rehearsalState?.phase === 'lights-up' && rehearsalState.missedMoveIds.length === 0);
+    printCardButton.disabled = rehearsalPhase !== 'complete';
     restartButton.disabled = rehearsalPhase !== 'complete';
     backToEditorButton.disabled = rehearsalPhase === null;
     rehearsalStatus.textContent = rehearsalStatusText(rehearsalState);
@@ -1195,6 +1201,10 @@ function mount(app: HTMLElement): void {
   lightsUpButton.addEventListener('click', judgeLightsUp);
   retryButton.addEventListener('click', () => performRehearsal({ type: 'retry' }));
   nextCueButton.addEventListener('click', () => performRehearsal({ type: 'next-cue' }));
+  printCardButton.addEventListener('click', () => {
+    if (!rehearsalState || rehearsalState.phase !== 'complete') return;
+    printCueCard(window, buildCueCard(rehearsalState.show, rehearsalState.roleId, scoreBook));
+  });
   restartButton.addEventListener('click', () => performRehearsal({ type: 'restart' }));
   backToEditorButton.addEventListener('click', () => {
     rehearsalState = null;
