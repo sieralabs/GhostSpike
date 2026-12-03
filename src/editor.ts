@@ -15,7 +15,7 @@
  *   stage.ts and main.ts and arrive here as Edit values.
  */
 
-import { notImplemented } from './schema';
+import { positionsBefore } from './schema';
 import type { CueId, MarkId, Move, MoveId, Point, PropId, RoleId, Show } from './schema';
 
 export type Selection =
@@ -92,8 +92,14 @@ function removeItem<T extends { readonly id: string }>(items: readonly T[], id: 
   return items.filter((item) => item.id !== id);
 }
 
-function clearRemovedSelection(selection: Selection, kind: 'mark' | 'prop', id: string): Selection {
+function clearRemovedSelection(selection: Selection, kind: 'mark' | 'prop' | 'cue' | 'move', id: string): Selection {
   return selection.kind === kind && selection.id === id ? { kind: 'none' } : selection;
+}
+
+function clearCueSelection(selection: Selection, cueId: CueId, moveIds: readonly MoveId[]): Selection {
+  if (selection.kind === 'cue' && selection.id === cueId) return { kind: 'none' };
+  if (selection.kind === 'move' && moveIds.includes(selection.id)) return { kind: 'none' };
+  return selection;
 }
 
 function markUses(show: Show, markId: MarkId): string[] {
@@ -110,6 +116,51 @@ function propUses(show: Show, propId: PropId): string[] {
   return show.cues.flatMap((cue) =>
     cue.moves.filter((move) => move.propId === propId).map((move) => `move ${JSON.stringify(move.id)}`),
   );
+}
+
+function roleUses(show: Show, roleId: RoleId): string[] {
+  return show.cues.flatMap((cue) =>
+    cue.moves.filter((move) => move.roleId === roleId).map((move) => `move ${JSON.stringify(move.id)}`),
+  );
+}
+
+function allMoves(show: Show): readonly Move[] {
+  return show.cues.flatMap((cue) => cue.moves);
+}
+
+interface MoveLocation {
+  readonly cueIndex: number;
+  readonly moveIndex: number;
+  readonly cue: Show['cues'][number];
+  readonly move: Move;
+}
+
+function findMove(show: Show, moveId: MoveId): MoveLocation | null {
+  for (const [cueIndex, cue] of show.cues.entries()) {
+    const moveIndex = cue.moves.findIndex((move) => move.id === moveId);
+    const move = cue.moves.find((item) => item.id === moveId);
+    if (moveIndex !== -1 && move) return { cueIndex, moveIndex, cue, move };
+  }
+  return null;
+}
+
+function replaceMove(show: Show, moveId: MoveId, update: (move: Move) => Move): Show['cues'] | null {
+  const location = findMove(show, moveId);
+  if (!location) return null;
+  return show.cues.map((cue, cueIndex) => {
+    if (cueIndex !== location.cueIndex) return cue;
+    return {
+      ...cue,
+      moves: cue.moves.map((move, moveIndex) => (moveIndex === location.moveIndex ? update(move) : move)),
+    };
+  });
+}
+
+function moveOriginRefusal(show: Show, cueId: CueId, propId: PropId, toMarkId: MarkId): string | null {
+  if (positionsBefore(show, cueId).get(propId) === toMarkId) {
+    return `prop ${JSON.stringify(propId)} already stands on mark ${JSON.stringify(toMarkId)} before cue ${JSON.stringify(cueId)}`;
+  }
+  return null;
 }
 
 function selectionExists(show: Show, selection: Selection): boolean {
@@ -237,17 +288,115 @@ export function applyEdit(state: EditorState, edit: Edit): EditResult {
       return ok({ ...state, selection: edit.selection });
     }
 
-    case 'add-role':
-    case 'rename-role':
-    case 'remove-role':
-    case 'add-cue':
-    case 'edit-cue':
-    case 'remove-cue':
-    case 'add-move':
-    case 'set-move-target':
-    case 'set-move-note':
-    case 'remove-move':
-      return notImplemented(`applyEdit ${edit.type}`, 3);
+    case 'add-role': {
+      if (hasId(show.roles, edit.id)) return refuse(`role ID ${JSON.stringify(edit.id)} is already used`);
+      return ok({
+        ...state,
+        show: { ...show, roles: [...show.roles, { id: edit.id, name: edit.name }] },
+      });
+    }
+
+    case 'rename-role': {
+      const roles = replaceItem(show.roles, edit.id, (role) => ({ ...role, name: edit.name }));
+      if (!roles) return refuse(`unknown role ${JSON.stringify(edit.id)}`);
+      return ok({ ...state, show: { ...show, roles } });
+    }
+
+    case 'remove-role': {
+      if (!hasId(show.roles, edit.id)) return refuse(`unknown role ${JSON.stringify(edit.id)}`);
+      const uses = roleUses(show, edit.id);
+      if (uses.length > 0) return refuse(`role ${JSON.stringify(edit.id)} is still used by ${uses.join(', ')}`);
+      const roles = removeItem(show.roles, edit.id);
+      if (!roles) return refuse(`unknown role ${JSON.stringify(edit.id)}`);
+      return ok({ ...state, show: { ...show, roles } });
+    }
+
+    case 'add-cue': {
+      if (hasId(show.cues, edit.id)) return refuse(`cue ID ${JSON.stringify(edit.id)} is already used`);
+      return ok({
+        ...state,
+        show: {
+          ...show,
+          cues: [...show.cues, { id: edit.id, label: edit.label, standby: edit.standby, moves: [] }],
+        },
+      });
+    }
+
+    case 'edit-cue': {
+      const cues = replaceItem(show.cues, edit.id, (cue) => ({ ...cue, label: edit.label, standby: edit.standby }));
+      if (!cues) return refuse(`unknown cue ${JSON.stringify(edit.id)}`);
+      return ok({ ...state, show: { ...show, cues } });
+    }
+
+    case 'remove-cue': {
+      const cue = show.cues.find((item) => item.id === edit.id);
+      if (!cue) return refuse(`unknown cue ${JSON.stringify(edit.id)}`);
+      return ok({
+        ...state,
+        selection: clearCueSelection(state.selection, cue.id, cue.moves.map((move) => move.id)),
+        show: { ...show, cues: show.cues.filter((item) => item.id !== edit.id) },
+      });
+    }
+
+    case 'add-move': {
+      const cue = show.cues.find((item) => item.id === edit.cueId);
+      if (!cue) return refuse(`unknown cue ${JSON.stringify(edit.cueId)}`);
+      if (allMoves(show).some((move) => move.id === edit.move.id)) {
+        return refuse(`move ID ${JSON.stringify(edit.move.id)} is already used`);
+      }
+      if (!hasId(show.roles, edit.move.roleId)) return refuse(`role ${JSON.stringify(edit.move.roleId)} does not exist`);
+      if (!hasId(show.props, edit.move.propId)) return refuse(`prop ${JSON.stringify(edit.move.propId)} does not exist`);
+      if (!hasId(show.marks, edit.move.toMarkId)) return refuse(`target mark ${JSON.stringify(edit.move.toMarkId)} does not exist`);
+      if (cue.moves.some((move) => move.propId === edit.move.propId)) {
+        return refuse(`prop ${JSON.stringify(edit.move.propId)} already has a move in cue ${JSON.stringify(edit.cueId)}`);
+      }
+      const originRefusal = moveOriginRefusal(show, edit.cueId, edit.move.propId, edit.move.toMarkId);
+      if (originRefusal) return refuse(originRefusal);
+      return ok({
+        ...state,
+        show: {
+          ...show,
+          cues: show.cues.map((item) => (item.id === edit.cueId ? { ...item, moves: [...item.moves, edit.move] } : item)),
+        },
+      });
+    }
+
+    case 'set-move-target': {
+      const location = findMove(show, edit.id);
+      if (!location) return refuse(`unknown move ${JSON.stringify(edit.id)}`);
+      if (!hasId(show.marks, edit.toMarkId)) return refuse(`target mark ${JSON.stringify(edit.toMarkId)} does not exist`);
+      const originRefusal = moveOriginRefusal(show, location.cue.id, location.move.propId, edit.toMarkId);
+      if (originRefusal) return refuse(originRefusal);
+      const cues = replaceMove(show, edit.id, (move) => ({ ...move, toMarkId: edit.toMarkId }));
+      if (!cues) return refuse(`unknown move ${JSON.stringify(edit.id)}`);
+      return ok({ ...state, show: { ...show, cues } });
+    }
+
+    case 'set-move-note': {
+      const cues = replaceMove(show, edit.id, (move) => {
+        if (edit.note === '') {
+          return { id: move.id, roleId: move.roleId, propId: move.propId, toMarkId: move.toMarkId };
+        }
+        return { ...move, note: edit.note };
+      });
+      if (!cues) return refuse(`unknown move ${JSON.stringify(edit.id)}`);
+      return ok({ ...state, show: { ...show, cues } });
+    }
+
+    case 'remove-move': {
+      const location = findMove(show, edit.id);
+      if (!location) return refuse(`unknown move ${JSON.stringify(edit.id)}`);
+      return ok({
+        ...state,
+        selection: clearRemovedSelection(state.selection, 'move', edit.id),
+        show: {
+          ...show,
+          cues: show.cues.map((cue, cueIndex) =>
+            cueIndex === location.cueIndex ? { ...cue, moves: cue.moves.filter((move) => move.id !== edit.id) } : cue,
+          ),
+        },
+      });
+    }
   }
 }
 
