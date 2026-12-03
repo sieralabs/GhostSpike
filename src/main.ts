@@ -949,6 +949,7 @@ function mount(app: HTMLElement): void {
         return;
       }
       editorState = fromShow(parsed.show);
+      markTokens.clear();
       dirtyControls.clear();
       lastMarkControlId = '';
       lastPropControlId = '';
@@ -961,6 +962,7 @@ function mount(app: HTMLElement): void {
       latestGhosts = [];
       pickedPropId = null;
       editError = null;
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
       update();
     }).catch(() => {
       editError = '$: show file could not be read';
