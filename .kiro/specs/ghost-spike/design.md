@@ -139,7 +139,7 @@ gives the stage what it may draw:
 
 | Phase | Lights | Props drawn at | Targets revealed | Movable props |
 | --- | --- | --- | --- | --- |
-| Preview | up | Origins, then each shown move applied | The move being shown | none |
+| Preview | up | Origins, then each shown move of the first cue applied | The move being shown | none |
 | Blackout, attempt 1 | blackout | Origins with the attempt's placements | none | every prop |
 | Lights up | up | Placements, other tracks' moves done | Targets of the asked moves | none |
 | Blackout, retry | blackout | Asked props and strays reset; correct props stay | none | asked props only |
@@ -283,7 +283,7 @@ loop intact was chosen.
 
 | # | Question | Decision |
 | --- | --- | --- |
-| D1 | What does "sees the move once" cover? | One preview of the whole chosen track, cue by cue, lights up, before the first blackout. It does not replay inside a run; restarting the rehearsal shows it again. |
+| D1 | What does "sees the move once" cover? | One preview of the chosen track's moves in the first cue, lights up, before the first blackout. It never shows a move of a later cue, so following it cannot move a prop that the current cue does not ask for. It does not replay inside a run; restarting the rehearsal shows it again. |
 | D2 | What does the blackout hide? | The target marks and any hint of them, including which props are the track's and how many moves a cue has. Marks, props, cue label, standby and controls stay. Without this a missed or wrong prop could not happen. |
 | D3 | How is a prop placed? | Pick the prop, then activate a mark, by pointer or keyboard. No drag-and-drop, so no nearest-mark lookup can exist. |
 | D4 | Does a move store its origin? | No. Origins come from the preset and earlier cues, so changing one destination can never leave a stale origin behind. |
@@ -298,6 +298,7 @@ loop intact was chosen.
 | D13 | Where is the app wired? | `src/main.ts`, a composition root added to the six-module map. It holds no rules. |
 | D14 | How is a show kept between sessions? | JSON export and import only. No browser storage in v1. |
 | D15 | Is a cue timed? | No. The substitute calls lights up when ready. |
+| D16 | What does the lights-up banner count? | The corrections on show: never fewer than the ghosts drawn, so a wrong-prop stray counts as missed in the banner. Retry and next cue still follow the missed move IDs from scoring. |
 | D16 | What if a track has no move in a cue? | The cue still runs in blackout. Doing nothing is correct, and moving anything is a stray. |
 | D17 | Where do sound and music come from? | Synthesised in the browser with the Web Audio API (`src/audio.ts`): no audio files, no network. Sound is off by default and starts only inside a user gesture. |
 | D18 | Does the sound choice use browser storage, given D14? | Yes, and only that: one `ghostspike.sound` key holding `on` or `off`. Shows still persist through JSON only. A remembered `on` waits for the first click or key press, so nothing plays on load. |

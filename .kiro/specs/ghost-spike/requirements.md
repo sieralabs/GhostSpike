@@ -108,7 +108,8 @@ the shift really happens.
 #### Acceptance Criteria
 
 1. WHEN a substitute chooses a crew track THE SYSTEM SHALL play a preview with
-   the lights up that shows each of the track's moves once, cue by cue.
+   the lights up that shows each of the track's moves in the first cue once,
+   and no move of a later cue.
 2. WHEN the preview ends THE SYSTEM SHALL start the first cue in blackout.
 3. WHILE the stage is in blackout THE SYSTEM SHALL hide every target answer,
    including from the page's markup and accessible names, and SHALL keep the

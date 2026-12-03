@@ -3,7 +3,8 @@
  *
  * Contract:
  * - RehearsalState is the phase machine
- *     choose-track -> preview (each move shown once, lights up)
+ *     choose-track -> preview (the first cue's moves for the track, shown once,
+ *     lights up; moves of later cues are never shown)
  *     -> blackout -> lights-up -> (retry -> blackout -> lights-up)*
  *     -> next cue ... -> complete
  *   It holds a snapshot of the show, the chosen role, the cue in play and the
@@ -46,7 +47,7 @@ export type RehearsalState =
 
 export type RehearsalAction =
   | { readonly type: 'choose-track'; readonly roleId: RoleId }
-  /** Advances the one-time preview; after the track's last move the first blackout starts. */
+  /** Advances the one-time preview; after the first cue's last move the first blackout starts. */
   | { readonly type: 'preview-next' }
   | { readonly type: 'place'; readonly propId: PropId; readonly markId: MarkId }
   | { readonly type: 'lights-up'; readonly missedMoveIds: readonly MoveId[] }
@@ -83,6 +84,16 @@ function trackMoves(show: Show, roleId: RoleId): readonly TrackMove[] {
   return show.cues.flatMap((cue, cueIndex) =>
     cue.moves.flatMap((move, moveIndex) => (move.roleId === roleId ? [{ cueIndex, moveIndex, move }] : [])),
   );
+}
+
+/** The moves the one-time preview shows: only the cue the first blackout asks for. */
+function previewMoves(show: Show, roleId: RoleId): readonly TrackMove[] {
+  return trackMoves(show, roleId).filter((item) => item.cueIndex === 0);
+}
+
+/** How many moves the preview shows for a track. */
+export function previewLength(show: Show, roleId: RoleId): number {
+  return previewMoves(show, roleId).length;
 }
 
 function cueAt(show: Show, cueIndex: number): Show['cues'][number] | undefined {
@@ -171,7 +182,7 @@ export function step(state: RehearsalState, action: RehearsalAction): RehearsalS
 
     case 'preview': {
       if (action.type !== 'preview-next') return state;
-      const moves = trackMoves(state.show, state.roleId);
+      const moves = previewMoves(state.show, state.roleId);
       if (moves.length === 0 || state.step >= moves.length - 1) return firstBlackout(state.show, state.roleId);
       return { ...state, step: state.step + 1 };
     }
@@ -221,7 +232,7 @@ export function sceneOf(state: RehearsalState): RehearsalScene {
       return { lights: 'up', positions: orderedPlacements(state.show, presetPositions(state.show)), revealedTargets: [], movableProps: [] };
 
     case 'preview': {
-      const moves = trackMoves(state.show, state.roleId);
+      const moves = previewMoves(state.show, state.roleId);
       const positions = presetPositions(state.show);
       const currentIndex = Math.min(state.step, Math.max(moves.length - 1, 0));
       for (let index = 0; index <= currentIndex && index < moves.length; index += 1) {

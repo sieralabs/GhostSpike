@@ -19,7 +19,7 @@
 import sample from '../fixtures/wren-halt.show.json';
 import { applyEdit, fromShow, nextId, toShow } from './editor';
 import type { Edit, EditorState } from './editor';
-import { sceneOf, startRehearsal, step as stepRehearsal } from './rehearsal';
+import { previewLength, sceneOf, startRehearsal, step as stepRehearsal } from './rehearsal';
 import { EMPTY_SCORE_BOOK, ghostsFor, missedMoveIds, recordResult, scoreAttempt } from './score';
 import type { RehearsalAction, RehearsalState } from './rehearsal';
 import type { Ghost, ScoreBook } from './score';
@@ -169,6 +169,12 @@ interface MoveEditSubmission<TControl> {
   readonly dirtyControls: { readonly delete: (control: TControl) => void };
   readonly targetControl: TControl;
   readonly noteControl: TControl;
+}
+
+/** The lights-up banner. It never reports fewer misses than the corrections on show. */
+export function lightsUpStatusText(cueLabel: string, missedMoves: number, corrections: number): string {
+  const missed = Math.max(missedMoves, corrections);
+  return `Lights up: ${cueLabel}; ${missed} move${missed === 1 ? '' : 's'} missed.`;
 }
 
 export function submitMoveEdit<TControl>(submission: MoveEditSubmission<TControl>): void {
@@ -697,13 +703,13 @@ function mount(app: HTMLElement): void {
       case 'choose-track':
         return 'Choose a track for the next rehearsal run.';
       case 'preview': {
-        const total = state.show.cues.reduce((count, item) => count + item.moves.filter((move) => move.roleId === state.roleId).length, 0);
-        return `Previewing the track: move ${state.step + 1} of ${total}.`;
+        const total = previewLength(state.show, state.roleId);
+        return `Previewing the first cue: move ${state.step + 1} of ${total}.`;
       }
       case 'blackout':
         return `Blackout: ${cue?.label ?? 'cue'} — ${cue?.standby ?? 'standby'} (attempt ${state.attempt.attemptNo}).`;
       case 'lights-up':
-        return `Lights up: ${cue?.label ?? 'cue'}; ${state.missedMoveIds.length} move${state.missedMoveIds.length === 1 ? '' : 's'} missed.`;
+        return lightsUpStatusText(cue?.label ?? 'cue', state.missedMoveIds.length, latestGhosts.length);
       case 'complete':
         return 'Rehearsal complete.';
     }

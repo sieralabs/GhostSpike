@@ -66,7 +66,7 @@ function shiftTwoWithStoolMissed(): { state: RehearsalState; result: AttemptResu
 }
 
 describe('rehearsal flow', () => {
-  it('4.1 choosing Deck Left previews each of its moves once with the lights up', () => {
+  it('4.1 choosing Deck Left previews only the first cue move once with the lights up', () => {
     let state = stepped(startRehearsal(show), { type: 'choose-track', roleId: 'deck-left' });
     expect(state.phase).toBe('preview');
 
@@ -81,11 +81,37 @@ describe('rehearsal flow', () => {
       state = stepped(state, { type: 'preview-next' });
     }
 
-    expect(seen).toEqual(['suitcase@d', 'lantern@b', 'suitcase@e']);
+    expect(seen).toEqual(['suitcase@d']);
     expect(state.phase).toBe('blackout');
     if (state.phase === 'blackout') {
       expect(state.cueIndex).toBe(0);
       expect(state.attempt.askedMoveIds).toEqual(['s1-suitcase']);
+    }
+  });
+
+  it('4.1 the preview never shows or applies a move from a later cue', () => {
+    for (const roleId of ['deck-left', 'deck-right'] as const) {
+      let state = stepped(startRehearsal(show), { type: 'choose-track', roleId });
+      const firstCueMoves = new Set((show.cues[0]?.moves ?? []).filter((move) => move.roleId === roleId).map((move) => `${move.propId}@${move.toMarkId}`));
+      const firstCueProps = new Set((show.cues[0]?.moves ?? []).map((move) => move.propId));
+      const laterMoves = show.cues
+        .slice(1)
+        .flatMap((cue) => cue.moves.filter((move) => move.roleId === roleId && !firstCueProps.has(move.propId)));
+      expect(laterMoves.length).toBeGreaterThan(0);
+      let steps = 0;
+      while (state.phase === 'preview') {
+        const scene = sceneOf(state);
+        for (const target of scene.revealedTargets) expect(firstCueMoves.has(`${target.propId}@${target.markId}`)).toBe(true);
+        const drawn = positionsByProp(state);
+        for (const move of laterMoves) {
+          const preset = show.props.find((prop) => prop.id === move.propId)?.presetMarkId;
+          expect(drawn.get(move.propId)).toBe(preset);
+        }
+        steps += 1;
+        state = stepped(state, { type: 'preview-next' });
+      }
+      expect(steps).toBe(firstCueMoves.size);
+      expect(state.phase).toBe('blackout');
     }
   });
 
