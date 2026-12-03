@@ -62,6 +62,8 @@ performance.
 | Keyboard, bright mode and reduced motion | Done |
 | Local import/export | Done |
 | Printable cue card | Done |
+| Theatre visuals: curtains, footlights, wood floor, sheet ghosts, collision-free labels | Done |
+| Synthesised music and sound effects (off by default, mute choice remembered) | Done |
 | Hosted no-login URL | Done: https://sieralabs.github.io/GhostSpike/ |
 
 ## Architecture
@@ -77,7 +79,11 @@ lifted out, on its own.
 | [`src/rehearsal.ts`](src/rehearsal.ts) | One track's phase machine, and the scene that may be drawn in each phase | core |
 | [`src/score.ts`](src/score.ts) | Judges an attempt by IDs, keeps the append-only score book, derives the ghosts | core |
 | [`src/stage.ts`](src/stage.ts) | Draws the SVG plan; turns pointer and keyboard input into ID-only intents | view |
+| [`src/layout.ts`](src/layout.ts) | Places props, ghosts and name pills around each mark so no label covers a mark | view |
+| [`src/scenery.ts`](src/scenery.ts) | Draws the theatre around the plan: curtains, wood floor, footlights, spotlight, dust, the ghost figure | view |
 | [`src/print.ts`](src/print.ts) | Builds, renders and prints the cue card | view |
+| [`src/styles.ts`](src/styles.ts) | The stylesheet: theatre palette, layout, animations that stop under reduced motion | view |
+| [`src/audio.ts`](src/audio.ts) | Ambient score and sound effects synthesised with the Web Audio API; off until the player turns it on | view |
 | [`src/main.ts`](src/main.ts) | Composition root: owns the state containers, wires the DOM, holds no rules | shell |
 
 Imports point toward `schema.ts` only. `stage.ts` and `print.ts` may also
@@ -219,12 +225,15 @@ there is no on-save hook.
   text only, never as HTML.
 - The sample show is original, written for this project, with no play text,
   music, logos or licensed artwork.
+- Music and sound effects are synthesised in the browser with the Web Audio
+  API. No audio file is loaded. Sound stays off until the player turns it
+  on, and only that on/off choice is kept in `localStorage`.
 
 ## Project structure
 
 | Path | Contents |
 | --- | --- |
-| [`src/`](src/) | The six modules of the folder map (`schema`, `editor`, `rehearsal`, `score`, `stage`, `print`) and the composition root `main.ts`. |
+| [`src/`](src/) | The modules of the folder map (core: `schema`, `editor`, `rehearsal`, `score`; view: `layout`, `scenery`, `stage`, `print`, `styles`, `audio`) and the composition root `main.ts`. |
 | [`fixtures/`](fixtures/) | The original sample show, "The Keeper of Wren Halt": two crew tracks, three cues, nine marks, five props. |
 | [`tests/`](tests/) | Vitest suites: fixture, architecture guardrails, commit guard, editor round trip, scoring, retry. |
 | [`scripts/`](scripts/) | `check.ts` (typecheck and tests) and `guard.ts` (commit guard), run by npm scripts and Kiro hooks. |

@@ -6,7 +6,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const ROOT = new URL('../', import.meta.url);
-const MODULES = ['schema', 'editor', 'rehearsal', 'score', 'stage', 'print'] as const;
+const MODULES = ['schema', 'editor', 'rehearsal', 'score', 'layout', 'scenery', 'stage', 'print', 'styles', 'audio'] as const;
 type Module = (typeof MODULES)[number];
 const CORE: readonly Module[] = ['schema', 'editor', 'rehearsal', 'score'];
 
@@ -16,8 +16,12 @@ const ALLOWED_IMPORTS: Record<Module, readonly string[]> = {
   editor: ['./schema'],
   rehearsal: ['./schema'],
   score: ['./schema'],
-  stage: ['./schema', './score'],
+  layout: ['./schema', './score'],
+  scenery: [],
+  stage: ['./schema', './score', './layout', './scenery'],
   print: ['./schema', './score'],
+  styles: [],
+  audio: [],
 };
 
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';

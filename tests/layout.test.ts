@@ -1,0 +1,64 @@
+// Label layout: prop and ghost name pills never cover a mark's cross or its
+// tape label, the flaw where "Empty birdcage" sat on top of "A".
+import { describe, expect, it } from 'vitest';
+import sample from '../fixtures/wren-halt.show.json';
+import { boxesOverlap, layoutStage, markLabelBox } from '../src/layout';
+import type { Box } from '../src/layout';
+import type { Placement, Show } from '../src/schema';
+import type { Ghost } from '../src/score';
+
+const show = sample as Show;
+
+function crossBox(show: Show, markId: string): Box {
+  const mark = show.marks.find((item) => item.id === markId)!;
+  return { x: mark.position.x - 12, y: mark.position.y - 12, width: 24, height: 24 };
+}
+
+function collisions(show: Show, positions: readonly Placement[], ghosts: readonly Ghost[] = []): string[] {
+  const layout = layoutStage(show, positions, ghosts);
+  const pills = [
+    ...[...layout.props.entries()].map(([id, slot]) => ({ id: `prop ${id}`, box: slot.label })),
+    ...layout.ghosts.flatMap((slot, index) => (slot ? [{ id: `ghost ${index}`, box: slot.label }] : [])),
+  ];
+  const fixed = show.marks.flatMap((mark) => [
+    { id: `label ${mark.id}`, box: markLabelBox(mark) },
+    { id: `cross ${mark.id}`, box: crossBox(show, mark.id) },
+  ]);
+  const found: string[] = [];
+  for (const pill of pills) {
+    for (const other of fixed) if (boxesOverlap(pill.box, other.box)) found.push(`${pill.id} covers ${other.id}`);
+    for (const other of pills) if (other !== pill && other.id > pill.id && boxesOverlap(pill.box, other.box)) found.push(`${pill.id} covers ${other.id}`);
+  }
+  return found;
+}
+
+const presets = show.props.map((prop) => ({ propId: prop.id, markId: prop.presetMarkId }));
+
+describe('stage label layout', () => {
+  it('keeps every prop name clear of every mark in the sample show', () => {
+    expect(collisions(show, presets)).toEqual([]);
+  });
+
+  it('stacks props that share a mark without overlapping names', () => {
+    for (const mark of show.marks) {
+      const pile = show.props.map((prop) => ({ propId: prop.id, markId: mark.id }));
+      expect(collisions(show, pile)).toEqual([]);
+    }
+  });
+
+  it('puts a ghost in the next free slot on the mark where its prop belongs', () => {
+    const positions = presets.map((placement) => (placement.propId === 'suitcase' ? { propId: 'suitcase', markId: 'c' } : placement));
+    const ghost: Ghost = { propId: 'suitcase', atMarkId: 'd', fromMarkId: 'c', label: 'Brown suitcase belongs on D (Down left), not C.' };
+    const layout = layoutStage(show, positions, [ghost]);
+    const slot = layout.ghosts[0];
+    expect(slot?.markId).toBe('d');
+    expect(slot && slot.center.y < 540).toBe(true);
+    expect(collisions(show, positions, [ghost])).toEqual([]);
+  });
+
+  it('flips a name pill to the left near the stage-left edge', () => {
+    const slot = layoutStage(show, presets).props.get('suitcase');
+    expect(slot?.labelSide).toBe('left');
+    expect(slot && slot.label.x + slot.label.width <= show.stage.width).toBe(true);
+  });
+});
