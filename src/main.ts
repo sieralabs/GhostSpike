@@ -16,9 +16,9 @@ import sample from '../fixtures/wren-halt.show.json';
 import { applyEdit, fromShow, nextId, toShow } from './editor';
 import type { Edit, EditorState } from './editor';
 import { sceneOf, startRehearsal, step as stepRehearsal } from './rehearsal';
-import { EMPTY_SCORE_BOOK, missedMoveIds, recordResult, scoreAttempt } from './score';
+import { EMPTY_SCORE_BOOK, ghostsFor, missedMoveIds, recordResult, scoreAttempt } from './score';
 import type { RehearsalAction, RehearsalState } from './rehearsal';
-import type { ScoreBook } from './score';
+import type { Ghost, ScoreBook } from './score';
 import { bindStageInput, renderStage } from './stage';
 import type { StageIntent } from './stage';
 import type { Move, Point, PropId, Show } from './schema';
@@ -124,6 +124,7 @@ function mount(app: HTMLElement): void {
   let selectedTrackId = '';
   let rehearsalState: RehearsalState | null = null;
   let scoreBook: ScoreBook = EMPTY_SCORE_BOOK;
+  let latestGhosts: readonly Ghost[] = [];
   let pickedPropId: PropId | null = null;
   const mode = { bright: false, reducedMotion: false } as const;
 
@@ -157,6 +158,15 @@ function mount(app: HTMLElement): void {
 
   const panel = element('aside');
   panel.className = 'panel';
+
+  const ghostLive = element('div');
+  ghostLive.setAttribute('aria-live', 'polite');
+  ghostLive.style.position = 'absolute';
+  ghostLive.style.width = '1px';
+  ghostLive.style.height = '1px';
+  ghostLive.style.overflow = 'hidden';
+  ghostLive.style.clipPath = 'inset(50%)';
+  stageFrame.append(ghostLive);
 
   const rehearsalCard = element('section');
   rehearsalCard.className = 'card';
@@ -482,6 +492,7 @@ function mount(app: HTMLElement): void {
     if (!rehearsalState || rehearsalState.phase !== 'blackout') return;
     const result = scoreAttempt(rehearsalState.show, rehearsalState.attempt);
     scoreBook = recordResult(scoreBook, result);
+    latestGhosts = ghostsFor(rehearsalState.show, result);
     performRehearsal({ type: 'lights-up', missedMoveIds: missedMoveIds(result) });
   }
 
@@ -491,6 +502,7 @@ function mount(app: HTMLElement): void {
     const started = startRehearsal(currentShow());
     rehearsalState = stepRehearsal(started, { type: 'choose-track', roleId });
     scoreBook = EMPTY_SCORE_BOOK;
+    latestGhosts = [];
     pickedPropId = null;
     update();
   }
@@ -652,6 +664,8 @@ function mount(app: HTMLElement): void {
 
     const focusKey = stageFocusKey();
     const scene = rehearsalState ? sceneOf(rehearsalState) : null;
+    const activeGhosts = rehearsalState?.phase === 'lights-up' ? latestGhosts : [];
+    ghostLive.textContent = activeGhosts.map((ghost) => ghost.label).join(' ');
     renderStage(
       svg,
       {
@@ -659,7 +673,7 @@ function mount(app: HTMLElement): void {
         lights: scene?.lights ?? 'up',
         positions: scene?.positions ?? show.props.map((item) => ({ propId: item.id, markId: item.presetMarkId })),
         revealedTargets: scene?.revealedTargets ?? [],
-        ghosts: [],
+        ghosts: activeGhosts,
         selectedPropId: rehearsalState ? pickedPropId : editorState.selection.kind === 'prop' ? editorState.selection.id : null,
         editable: rehearsalState === null,
         markTokens,

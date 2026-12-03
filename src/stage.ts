@@ -252,6 +252,76 @@ export function renderStage(svg: SVGSVGElement, view: StageView, mode: DisplayMo
     node.append(label);
     propsLayer.append(node);
   }
+
+  if (view.ghosts.length > 0) {
+    const defs = svgElement('defs');
+    const marker = svgElement('marker');
+    marker.setAttribute('id', 'ghost-arrowhead');
+    marker.setAttribute('markerWidth', '8');
+    marker.setAttribute('markerHeight', '8');
+    marker.setAttribute('refX', '7');
+    marker.setAttribute('refY', '4');
+    marker.setAttribute('orient', 'auto');
+    const arrow = svgElement('path');
+    arrow.setAttribute('d', 'M 0 0 L 8 4 L 0 8 z');
+    arrow.setAttribute('fill', '#facc15');
+    marker.append(arrow);
+    defs.append(marker);
+    root.append(defs);
+
+    const ghostsLayer = svgElement('g');
+    ghostsLayer.setAttribute('data-layer', 'ghosts');
+    root.append(ghostsLayer);
+
+    for (const ghost of view.ghosts) {
+      const fromMark = marksById.get(ghost.fromMarkId);
+      const atMark = marksById.get(ghost.atMarkId);
+      if (!fromMark || !atMark) continue;
+      const group = svgElement('g');
+      group.setAttribute('data-ghost-prop', ghost.propId);
+      group.setAttribute('aria-label', ghost.label);
+
+      if (ghost.fromMarkId !== ghost.atMarkId) {
+        const trail = svgElement('line');
+        trail.setAttribute('x1', String(fromMark.position.x));
+        trail.setAttribute('y1', String(fromMark.position.y));
+        trail.setAttribute('x2', String(atMark.position.x));
+        trail.setAttribute('y2', String(atMark.position.y));
+        trail.setAttribute('stroke', '#facc15');
+        trail.setAttribute('stroke-width', '3');
+        trail.setAttribute('stroke-dasharray', '9 7');
+        trail.setAttribute('marker-end', 'url(#ghost-arrowhead)');
+        trail.setAttribute('pointer-events', 'none');
+        group.append(trail);
+      }
+
+      const ghostNode = svgElement('g');
+      ghostNode.setAttribute('transform', pointTransform(atMark.position.x, atMark.position.y));
+      const body = svgElement('circle');
+      body.setAttribute('r', '14');
+      body.setAttribute('fill', propFill);
+      body.setAttribute('opacity', '0.35');
+      body.setAttribute('stroke', '#facc15');
+      body.setAttribute('stroke-width', '3');
+      body.setAttribute('stroke-dasharray', '4 4');
+      body.setAttribute('pointer-events', 'none');
+      ghostNode.append(body);
+      group.append(ghostNode);
+
+      const label = setText(
+        svgElement('text'),
+        ghost.label,
+        (fromMark.position.x + atMark.position.x) / 2,
+        Math.max(24, (fromMark.position.y + atMark.position.y) / 2 - 18),
+      );
+      label.setAttribute('fill', '#facc15');
+      label.setAttribute('font-size', '11');
+      label.setAttribute('text-anchor', 'middle');
+      label.setAttribute('pointer-events', 'none');
+      group.append(label);
+      ghostsLayer.append(group);
+    }
+  }
 }
 
 function svgPoint(svg: SVGSVGElement, event: PointerEvent): Point | null {
