@@ -64,13 +64,41 @@ describe('stage label layout', () => {
 
   it('keeps every slot of a tall stack inside the stage', () => {
     for (const origin of [{ x: 600, y: 300 }, { x: 20, y: 20 }, { x: 1180, y: 680 }]) {
-      const centers = stackCenters(origin, 14, 1200, 600);
+      const { centers } = stackCenters(origin, 14, 1200, 600, 120);
       expect(centers).toHaveLength(14);
       for (const center of centers) {
         expect(center.x).toBeGreaterThanOrEqual(0);
         expect(center.x).toBeLessThanOrEqual(1200);
         expect(center.y).toBeGreaterThanOrEqual(0);
         expect(center.y).toBeLessThanOrEqual(600);
+      }
+    }
+  });
+
+  it('wraps a tall stack into columns whose tokens and names never overlap', () => {
+    const tall: Show = {
+      ...show,
+      stage: { ...show.stage, width: 1200, depth: 600 },
+      marks: [
+        { id: 'mid', label: 'M', name: 'Middle', position: { x: 600, y: 300 } },
+        { id: 'corner', label: 'K', name: 'Corner', position: { x: 20, y: 20 } },
+      ],
+      props: Array.from({ length: 16 }, (_, index) => ({ id: `p${index}`, name: `New prop ${index + 1}`, presetMarkId: 'mid' })),
+      cues: [],
+    };
+    for (const markId of ['mid', 'corner']) {
+      const positions = tall.props.map((prop) => ({ propId: prop.id, markId }));
+      const slots = [...layoutStage(tall, positions).props.values()];
+      const footprints = slots.map((slot) => ({
+        x: Math.min(slot.center.x - 13, slot.label.x),
+        y: slot.center.y - 13,
+        width: Math.max(slot.center.x + 13, slot.label.x + slot.label.width) - Math.min(slot.center.x - 13, slot.label.x),
+        height: 26,
+      }));
+      for (const [index, box] of footprints.entries()) {
+        for (const other of footprints.slice(index + 1)) expect(boxesOverlap(box, other)).toBe(false);
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(1200);
       }
     }
   });

@@ -68,26 +68,46 @@ function clamp(value: number, low: number, high: number): number {
   return high < low ? (low + high) / 2 : Math.min(high, Math.max(low, value));
 }
 
+export interface StackPlan {
+  readonly centers: readonly Point[];
+  /** Every name pill in the stack faces the same way, so columns never interleave. */
+  readonly side: 'left' | 'right';
+}
+
 /**
  * Slot centres for a stack of `count` items on a mark, all inside the stage.
- * Slots fill above the cross first, then below the tape label, then wrap
- * into further columns beside the mark.
+ * Slots fill above the cross first, then below the tape label. A stack too
+ * tall for that wraps into extra columns spaced by a whole token and pill,
+ * trying each side in turn and skipping any column whose pills would leave
+ * the stage.
  */
-export function stackCenters(origin: Point, count: number, width: number, depth: number): readonly Point[] {
-  const top = 14;
-  const bottom = depth - 14;
-  const above = Math.max(0, Math.floor((origin.y - SLOT_START - top) / SLOT_STEP) + 1);
+export function stackCenters(origin: Point, count: number, width: number, depth: number, pillWidth = 0): StackPlan {
+  const edge = 14;
+  const bottom = depth - edge;
+  const side = origin.x + PILL_GAP + pillWidth <= width - 4 ? 'right' : 'left';
+  const above = Math.max(0, Math.floor((origin.y - SLOT_START - edge) / SLOT_STEP) + 1);
   const below = Math.max(0, Math.floor((bottom - origin.y - SLOT_BELOW) / SLOT_STEP) + 1);
   const perColumn = Math.max(1, above + below);
+  const columnsNeeded = Math.ceil(count / perColumn);
+  const footprint = PILL_GAP + pillWidth + 26;
+  const fits = (x: number): boolean =>
+    side === 'right' ? x >= edge && x + PILL_GAP + pillWidth <= width - 4 : x <= width - edge && x - PILL_GAP - pillWidth >= 4;
+  const columns: number[] = [origin.x];
+  for (let step = 1; columns.length < columnsNeeded && step <= Math.ceil(width / footprint) + 1; step += 1) {
+    for (const x of [origin.x + step * footprint, origin.x - step * footprint]) {
+      if (columns.length < columnsNeeded && fits(x)) columns.push(x);
+    }
+  }
   const centers: Point[] = [];
   for (let slot = 0; slot < count; slot += 1) {
     const column = Math.floor(slot / perColumn);
     const row = slot % perColumn;
-    const shift = column === 0 ? 0 : (column % 2 === 1 ? -1 : 1) * Math.ceil(column / 2) * SLOT_STEP * 1.4;
+    // Only a stage too small for the stack falls back to the last column.
+    const x = columns[Math.min(column, columns.length - 1)] ?? origin.x;
     const y = above + below === 0 ? origin.y : row < above ? origin.y - SLOT_START - row * SLOT_STEP : origin.y + SLOT_BELOW + (row - above) * SLOT_STEP;
-    centers.push({ x: clamp(origin.x + shift, top, width - top), y: clamp(y, top, bottom) });
+    centers.push({ x: clamp(x, edge, width - edge), y: clamp(y, edge, bottom) });
   }
-  return centers;
+  return { centers, side };
 }
 
 /** Where each prop and ghost on a mark is drawn, and where its name pill goes. */
@@ -115,12 +135,14 @@ export function layoutStage(show: Show, positions: readonly Placement[], ghosts:
   for (const [markId, stack] of stacks) {
     const mark = marksById.get(markId);
     if (!mark) continue;
-    const centers = stackCenters(mark.position, stack.length, show.stage.width, show.stage.depth);
+    const pillWidth = (name: string): number => textWidth(name, PILL_FONT) + 20;
+    const widest = Math.max(...stack.map((entry) => pillWidth(entry.name)));
+    const plan = stackCenters(mark.position, stack.length, show.stage.width, show.stage.depth, widest);
     stack.forEach((entry, slot) => {
-      const center = centers[slot] ?? mark.position;
+      const center = plan.centers[slot] ?? mark.position;
       const { x } = center;
-      const width = textWidth(entry.name, PILL_FONT) + 20;
-      const labelSide = x + PILL_GAP + width <= show.stage.width - 4 ? 'right' : 'left';
+      const width = pillWidth(entry.name);
+      const labelSide = plan.side;
       const label = {
         x: labelSide === 'right' ? x + PILL_GAP : x - PILL_GAP - width,
         y: center.y - PILL_HEIGHT / 2,
