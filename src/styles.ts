@@ -9,6 +9,13 @@
  *   reduced motion, both the in-app setting (svg[data-motion='reduced'])
  *   and the system preference. Nothing here hides a mark, a label or a
  *   control.
+ * - Layout: the header is sticky at the top of the page and keeps its own
+ *   space. The stage sits alone in the middle column of a symmetric grid, so
+ *   its centre is the page centre; the control panel takes the right column.
+ *   Below 1100px everything stacks. The stage is sized to fit the viewport
+ *   under the header (--chrome) and nothing is sticky except the header, so
+ *   the stage scrolls with the page. The scrollbar gutter is reserved on both
+ *   edges so the centre never jumps and stays the window centre.
  * - Pure data: no DOM access and no imports. main.ts adds it to the page.
  */
 
@@ -34,8 +41,10 @@ export const APP_STYLES = `
     color: var(--ink);
   }
   * { box-sizing: border-box; }
+  html { scrollbar-gutter: stable both-edges; }
   body {
     margin: 0;
+    overflow-x: clip;
     min-height: 100vh;
     background:
       radial-gradient(ellipse 80% 50% at 35% -10%, rgba(142, 26, 44, 0.32), transparent 70%),
@@ -82,16 +91,22 @@ export const APP_STYLES = `
   }
   .rehearsal-actions button:not(:disabled):hover { box-shadow: 0 0 0 2px #ffe2a8, 0 0 24px rgba(255, 211, 138, 0.45); }
 
-  .editor-page { min-height: 100vh; padding: 1rem 1.25rem 1.5rem; display: flex; flex-direction: column; gap: 1rem; max-width: 1680px; margin: 0 auto; }
+  .editor-page { min-height: 100vh; padding: 0 1.25rem 1.5rem; display: flex; flex-direction: column; gap: 1rem; max-width: 1680px; margin: 0 auto; }
   .editor-header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    max-height: 40vh;
+    overflow-y: auto;
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
     gap: 1rem 1.5rem;
     padding: 0.75rem 1rem;
     border: 1px solid var(--line);
-    border-radius: 14px;
-    background: linear-gradient(180deg, rgba(29, 21, 36, 0.92), rgba(15, 10, 19, 0.92));
+    border-top: 0;
+    border-radius: 0 0 14px 14px;
+    background: linear-gradient(180deg, #1d1524, #0f0a13);
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
   }
   .brand { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
@@ -105,8 +120,29 @@ export const APP_STYLES = `
   .sound-toggle[aria-pressed='true'] { border-color: var(--ghost); color: var(--ghost-soft); box-shadow: 0 0 14px rgba(143, 233, 255, 0.3); }
   .sound-icon { width: 1.05rem; height: 1.05rem; }
 
-  .editor-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(18rem, 23rem); gap: 1rem; align-items: start; }
-  .stage-column { position: sticky; top: 1rem; display: flex; flex-direction: column; gap: 0.75rem; }
+  .editor-layout {
+    --side: 20rem;
+    --chrome: 13rem;
+    display: grid;
+    grid-template-columns: var(--side) minmax(0, 1fr) var(--side);
+    gap: 1rem;
+    align-items: start;
+  }
+  .stage-column {
+    --stage-ratio: 1.65;
+    --stage-width: min(100%, calc((100vh - var(--chrome)) * var(--stage-ratio)));
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: calc(100vh - 7rem);
+    gap: 0.75rem;
+  }
+  .stage-column > .status-bar, .stage-column > .stage-frame { width: var(--stage-width); }
+  .panel { grid-column: 3; grid-row: 1; min-width: 0; }
   .stage-frame {
     border: 1px solid #4a2a2f;
     border-radius: 16px;
@@ -114,7 +150,7 @@ export const APP_STYLES = `
     background: #07050a;
     box-shadow: 0 0 0 1px rgba(232, 177, 90, 0.12), 0 24px 60px rgba(0, 0, 0, 0.6), 0 0 80px rgba(142, 26, 44, 0.18);
   }
-  .stage-frame svg { display: block; width: 100%; height: auto; max-height: calc(100vh - 9.5rem); touch-action: none; user-select: none; }
+  .stage-frame svg { display: block; width: 100%; height: auto; touch-action: none; user-select: none; }
   .stage-frame svg text { font-family: var(--ui); }
   .stage-frame svg .gs-valance-title { font-family: var(--display); font-size: 26px; letter-spacing: 3px; font-style: italic; }
 
@@ -184,13 +220,15 @@ export const APP_STYLES = `
     .editor-page { display: none !important; }
     #print-cue-card { display: block !important; color: #000; background: #fff; font-family: serif; }
   }
+  @media (max-width: 1400px) {
+    .editor-layout { --side: 16rem; }
+  }
   @media (max-width: 1100px) {
+    .editor-layout { --chrome: 22rem; grid-template-columns: minmax(0, 1fr); }
+    .stage-column, .panel { grid-column: 1; grid-row: auto; }
+    .stage-column { min-height: 0; }
     .editor-header { grid-template-columns: 1fr; }
     .title-form { justify-self: stretch; width: 100%; }
     .toolbar { justify-content: start; }
-  }
-  @media (max-width: 900px) {
-    .editor-layout { grid-template-columns: 1fr; }
-    .stage-column { position: static; }
   }
 `;

@@ -299,6 +299,7 @@ loop intact was chosen.
 | D14 | How is a show kept between sessions? | JSON export and import only. No browser storage in v1. |
 | D15 | Is a cue timed? | No. The substitute calls lights up when ready. |
 | D16 | What does the lights-up banner count? | The corrections on show: never fewer than the ghosts drawn, so a wrong-prop stray counts as missed in the banner. Retry and next cue still follow the missed move IDs from scoring. |
+| D17 | Where does the stage sit on the page? | Alone in the middle column of a symmetric three-column grid, so its centre is the page centre; the control panel takes the right column and everything stacks below 1100px. The header is the only pinned element (sticky, opaque), the stage scrolls with the page, and the stage is sized to the viewport height under the header so the footlights are not clipped. |
 | D16 | What if a track has no move in a cue? | The cue still runs in blackout. Doing nothing is correct, and moving anything is a stray. |
 | D17 | Where do sound and music come from? | Synthesised in the browser with the Web Audio API (`src/audio.ts`): no audio files, no network. Sound is off by default and starts only inside a user gesture. |
 | D18 | Does the sound choice use browser storage, given D14? | Yes, and only that: one `ghostspike.sound` key holding `on` or `off`. Shows still persist through JSON only. A remembered `on` waits for the first click or key press, so nothing plays on load. |
