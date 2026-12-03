@@ -203,6 +203,110 @@ function paletteFor(lights: StageView['lights'], mode: DisplayMode): Palette {
   };
 }
 
+type PropFigureKind = 'birdcage' | 'lantern' | 'stool' | 'umbrella' | 'suitcase' | 'token';
+
+/**
+ * Which detailed figure a prop draws as. The five sample props draw as
+ * their object; any other (custom) prop keeps the gold token square, so
+ * the editor never loses a prop it cannot draw.
+ */
+export function propFigureKind(propId: string): PropFigureKind {
+  switch (propId) {
+    case 'birdcage':
+      return 'birdcage';
+    case 'lantern':
+      return 'lantern';
+    case 'stool':
+      return 'stool';
+    case 'umbrella':
+      return 'umbrella';
+    case 'suitcase':
+      return 'suitcase';
+    default:
+      return 'token';
+  }
+}
+
+/** Draws one prop as its object, centred on (0, 0) in about a 26px box. */
+function propFigure(kind: PropFigureKind, palette: Palette, selected: boolean): SVGGElement {
+  const figure = svgElement('g', { class: 'gs-prop-figure', 'pointer-events': 'none' });
+  if (selected) figure.setAttribute('transform', 'scale(1.15)');
+  const stroke = selected ? '#fff7d6' : palette.tokenStroke;
+  const detail: Attributes = { stroke, 'stroke-width': 1.5, 'stroke-linecap': 'round', 'pointer-events': 'none' };
+  switch (kind) {
+    case 'birdcage':
+      figure.append(
+        svgElement('circle', { cx: 0, cy: -12, r: 2, fill: 'none', ...detail }),
+        svgElement('path', {
+          d: 'M -9 3 L -9 -2 Q -9 -10 0 -10 Q 9 -10 9 -2 L 9 3 Z',
+          fill: palette.tokenFill,
+          stroke,
+          'stroke-width': 1.5,
+          'pointer-events': 'none',
+        }),
+        svgElement('line', { x1: -4, y1: -5, x2: -4, y2: 2, ...detail, 'stroke-width': 1 }),
+        svgElement('line', { x1: 0, y1: -6, x2: 0, y2: 2, ...detail, 'stroke-width': 1 }),
+        svgElement('line', { x1: 4, y1: -5, x2: 4, y2: 2, ...detail, 'stroke-width': 1 }),
+        svgElement('rect', { x: -10, y: 3, width: 20, height: 4, rx: 1, fill: palette.tokenFill, stroke, 'stroke-width': 1.5, 'pointer-events': 'none' }),
+      );
+      break;
+    case 'lantern':
+      figure.append(
+        svgElement('path', { d: 'M -5 -8 Q 0 -14 5 -8', fill: 'none', ...detail }),
+        svgElement('rect', { x: -6, y: -9, width: 12, height: 3, rx: 1, fill: palette.tokenFill, stroke, 'stroke-width': 1.5, 'pointer-events': 'none' }),
+        svgElement('rect', { x: -7, y: -6, width: 14, height: 14, rx: 3, fill: palette.tokenFill, stroke, 'stroke-width': 1.5, 'pointer-events': 'none' }),
+        svgElement('circle', { cx: 0, cy: 1, r: 3, fill: '#fff2cf', opacity: 0.9, 'pointer-events': 'none' }),
+        svgElement('rect', { x: -7, y: 8, width: 14, height: 2.5, rx: 1, fill: palette.tokenFill, stroke, 'stroke-width': 1.5, 'pointer-events': 'none' }),
+      );
+      break;
+    case 'stool':
+      figure.append(
+        svgElement('ellipse', { cx: 0, cy: -7, rx: 9, ry: 3, fill: palette.tokenFill, stroke, 'stroke-width': 1.5, 'pointer-events': 'none' }),
+        svgElement('line', { x1: -6, y1: -5, x2: -9, y2: 10, ...detail, 'stroke-width': 2 }),
+        svgElement('line', { x1: 6, y1: -5, x2: 9, y2: 10, ...detail, 'stroke-width': 2 }),
+        svgElement('line', { x1: -7.5, y1: 4, x2: 7.5, y2: 4, ...detail, 'stroke-width': 1.5 }),
+      );
+      break;
+    case 'umbrella':
+      figure.append(
+        svgElement('line', { x1: 0, y1: -13, x2: 0, y2: -11, ...detail }),
+        svgElement('path', { d: 'M -11 0 A 11 11 0 0 1 11 0 Z', fill: palette.tokenFill, stroke, 'stroke-width': 1.5, 'pointer-events': 'none' }),
+        svgElement('path', { d: 'M -11 0 Q -5.5 -3 0 0 Q 5.5 -3 11 0', fill: 'none', ...detail, 'stroke-width': 1 }),
+        svgElement('line', { x1: 0, y1: 0, x2: 0, y2: 10, ...detail, 'stroke-width': 2 }),
+        svgElement('path', { d: 'M 0 10 Q 0 13 3 13 Q 5.5 13 5.5 10.5', fill: 'none', ...detail }),
+      );
+      break;
+    case 'suitcase':
+      figure.append(
+        svgElement('path', { d: 'M -4 -6 L -4 -9 Q -4 -11 -2 -11 L 2 -11 Q 4 -11 4 -9 L 4 -6', fill: 'none', ...detail }),
+        svgElement('rect', { x: -10, y: -6, width: 20, height: 14, rx: 2, fill: palette.tokenFill, stroke, 'stroke-width': 1.5, 'pointer-events': 'none' }),
+        svgElement('line', { x1: -5, y1: -6, x2: -5, y2: 8, ...detail, 'stroke-width': 1 }),
+        svgElement('line', { x1: 5, y1: -6, x2: 5, y2: 8, ...detail, 'stroke-width': 1 }),
+        svgElement('rect', { x: -2, y: -1, width: 4, height: 3, rx: 1, fill: stroke, 'pointer-events': 'none' }),
+      );
+      break;
+    case 'token': {
+      const size = selected ? 30 : 26;
+      figure.append(
+        svgElement('rect', {
+          x: -size / 2,
+          y: -size / 2,
+          width: size,
+          height: size,
+          rx: 5,
+          fill: palette.tokenFill,
+          stroke,
+          'stroke-width': selected ? 3 : 2,
+          'pointer-events': 'none',
+        }),
+        svgElement('path', { d: `M ${-size / 2 + 4} ${-size / 2 + 5} H ${size / 2 - 4}`, stroke: '#fff2cf', 'stroke-width': 2, opacity: 0.55, 'stroke-linecap': 'round', 'pointer-events': 'none' }),
+      );
+      break;
+    }
+  }
+  return figure;
+}
+
 function pill(parent: SVGGElement, box: Box, origin: Point, text: string, fill: string, stroke: string, color: string, extra: Attributes = {}): void {
   const x = box.x - origin.x;
   const y = box.y - origin.y;
@@ -361,21 +465,7 @@ export function renderStage(svg: SVGSVGElement, view: StageView, mode: DisplayMo
       body.append(svgElement('circle', { r: 21, fill: 'none', stroke: '#ff6b81', 'stroke-width': 2.5, 'stroke-dasharray': '5 4', 'pointer-events': 'none' }));
     }
     if (selected) body.append(svgElement('circle', { r: 22, fill: 'none', stroke: '#fff7d6', 'stroke-width': 3, class: 'gs-selected-ring', 'pointer-events': 'none' }));
-    const size = selected ? 30 : 26;
-    body.append(
-      svgElement('rect', {
-        x: -size / 2,
-        y: -size / 2,
-        width: size,
-        height: size,
-        rx: 5,
-        fill: palette.tokenFill,
-        stroke: selected ? '#fff7d6' : palette.tokenStroke,
-        'stroke-width': selected ? 3 : 2,
-        'pointer-events': 'none',
-      }),
-      svgElement('path', { d: `M ${-size / 2 + 4} ${-size / 2 + 5} H ${size / 2 - 4}`, stroke: '#fff2cf', 'stroke-width': 2, opacity: 0.55, 'stroke-linecap': 'round', 'pointer-events': 'none' }),
-    );
+    body.append(propFigure(propFigureKind(prop.id), palette, selected));
     pill(body, slot.label, slot.center, prop.name, palette.pillFill, selected ? '#fff7d6' : palette.pillStroke, palette.pillText, { 'pointer-events': 'all' });
     node.append(body);
     propsLayer.append(node);

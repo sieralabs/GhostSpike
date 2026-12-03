@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import sample from '../fixtures/wren-halt.show.json';
-import { correctionMarkerPositions, intentForKey } from '../src/stage';
+import { correctionMarkerPositions, intentForKey, propFigureKind } from '../src/stage';
 import type { Show } from '../src/schema';
 
 function distance(a: { x: number; y: number }, b: { x: number; y: number }): number {
@@ -84,5 +84,20 @@ describe('intentForKey', () => {
   it('ignores unknown labels and non-character keys', () => {
     expect(intentForKey('z', view)).toBeNull();
     expect(intentForKey('Enter', view)).toBeNull();
+  });
+});
+
+describe('propFigureKind', () => {
+  it('draws each sample prop as its object', () => {
+    expect(propFigureKind('birdcage')).toBe('birdcage');
+    expect(propFigureKind('lantern')).toBe('lantern');
+    expect(propFigureKind('stool')).toBe('stool');
+    expect(propFigureKind('umbrella')).toBe('umbrella');
+    expect(propFigureKind('suitcase')).toBe('suitcase');
+  });
+
+  it('keeps the gold token square for a prop it cannot draw', () => {
+    expect(propFigureKind('custom-prop')).toBe('token');
+    expect(propFigureKind('')).toBe('token');
   });
 });
