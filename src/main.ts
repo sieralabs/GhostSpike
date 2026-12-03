@@ -17,7 +17,7 @@ import { applyEdit, fromShow, nextId, toShow } from './editor';
 import type { Edit, EditorState } from './editor';
 import { bindStageInput, renderStage } from './stage';
 import type { StageIntent } from './stage';
-import type { Move, Point, Show } from './schema';
+import type { MarkId, Move, MoveId, Point, Show } from './schema';
 
 const sampleShow: Show = sample;
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
@@ -101,6 +101,32 @@ function nextMarkLabel(taken: readonly string[]): string {
 
 function rounded(point: Point): Point {
   return { x: Math.round(point.x), y: Math.round(point.y) };
+}
+
+interface MoveEditSubmission<TControl> {
+  readonly moveId: MoveId;
+  readonly currentTargetMarkId: MarkId;
+  readonly toMarkId: MarkId;
+  readonly note: string;
+  readonly dispatch: (edit: Edit) => boolean;
+  readonly dirtyControls: { readonly delete: (control: TControl) => void };
+  readonly targetControl: TControl;
+  readonly noteControl: TControl;
+}
+
+export function submitMoveEdit<TControl>(submission: MoveEditSubmission<TControl>): void {
+  let targetValid = true;
+  if (submission.currentTargetMarkId !== submission.toMarkId) {
+    targetValid = submission.dispatch({ type: 'set-move-target', id: submission.moveId, toMarkId: submission.toMarkId });
+    if (targetValid) submission.dirtyControls.delete(submission.targetControl);
+  } else {
+    submission.dirtyControls.delete(submission.targetControl);
+  }
+  if (!targetValid) return;
+
+  if (submission.dispatch({ type: 'set-move-note', id: submission.moveId, note: submission.note })) {
+    submission.dirtyControls.delete(submission.noteControl);
+  }
 }
 
 function mount(app: HTMLElement): void {
@@ -752,16 +778,16 @@ function mount(app: HTMLElement): void {
     const currentMove = currentShow().cues.flatMap((cue) => cue.moves).find((move) => move.id === moveId);
     if (!currentMove) return;
 
-    let targetValid = true;
-    if (currentMove.toMarkId !== toMarkId) {
-      targetValid = dispatch({ type: 'set-move-target', id: moveId, toMarkId });
-      if (targetValid) dirtyControls.delete(moveTargetSelect);
-    } else {
-      dirtyControls.delete(moveTargetSelect);
-    }
-    if (!targetValid) return;
-
-    if (dispatch({ type: 'set-move-note', id: moveId, note })) dirtyControls.delete(moveNoteInput);
+    submitMoveEdit({
+      moveId,
+      currentTargetMarkId: currentMove.toMarkId,
+      toMarkId,
+      note,
+      dispatch,
+      dirtyControls,
+      targetControl: moveTargetSelect,
+      noteControl: moveNoteInput,
+    });
   });
 
   removeMoveButton.addEventListener('click', () => {
@@ -795,5 +821,7 @@ function mount(app: HTMLElement): void {
   update();
 }
 
-const app = document.querySelector<HTMLElement>('#app');
-if (app) mount(app);
+if (typeof document !== 'undefined') {
+  const app = document.querySelector<HTMLElement>('#app');
+  if (app) mount(app);
+}
