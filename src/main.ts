@@ -49,6 +49,11 @@ function addStyles(): void {
     .editor-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(17rem, 22rem); gap: 1rem; align-items: start; }
     .stage-frame { border: 1px solid #38465a; border-radius: 12px; overflow: hidden; background: #111827; }
     .stage-frame svg { display: block; width: 100%; height: auto; max-height: calc(100vh - 12rem); }
+    .correction-panel { border-top: 1px solid #38465a; padding: 0.8rem 1rem; }
+    .correction-panel[hidden] { display: none; }
+    .correction-panel h2 { margin: 0 0 0.5rem; font-size: 1rem; color: #facc15; }
+    .correction-list { margin: 0; padding-left: 1.5rem; display: grid; gap: 0.4rem; line-height: 1.4; }
+    .correction-list li::marker { color: #facc15; font-weight: 700; }
     .panel { display: flex; flex-direction: column; gap: 1rem; }
     .card { border: 1px solid #38465a; border-radius: 12px; padding: 1rem; background: #111827; display: flex; flex-direction: column; gap: 0.8rem; }
     .card h2 { margin: 0; font-size: 1.1rem; }
@@ -251,7 +256,14 @@ function mount(app: HTMLElement): void {
   ghostLive.style.height = '1px';
   ghostLive.style.overflow = 'hidden';
   ghostLive.style.clipPath = 'inset(50%)';
-  stageFrame.append(ghostLive);
+  const correctionPanel = element('section');
+  correctionPanel.className = 'correction-panel';
+  correctionPanel.hidden = true;
+  const correctionHeading = element('h2', 'Corrections');
+  const correctionList = element('ol');
+  correctionList.className = 'correction-list';
+  correctionPanel.append(correctionHeading, correctionList);
+  stageFrame.append(ghostLive, correctionPanel);
 
   const rehearsalCard = element('section');
   rehearsalCard.className = 'card';
@@ -795,6 +807,14 @@ function mount(app: HTMLElement): void {
     const scene = rehearsalState ? sceneOf(rehearsalState) : null;
     const activeGhosts = rehearsalState?.phase === 'lights-up' ? latestGhosts : [];
     ghostLive.textContent = activeGhosts.map((ghost) => ghost.label).join(' ');
+    correctionList.replaceChildren(
+      ...activeGhosts.map((ghost) => {
+        const item = element('li', ghost.label);
+        item.setAttribute('data-correction-prop', ghost.propId);
+        return item;
+      }),
+    );
+    correctionPanel.hidden = activeGhosts.length === 0;
     renderStage(
       svg,
       {
