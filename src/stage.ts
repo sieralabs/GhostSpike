@@ -64,13 +64,68 @@ const PROP_OFFSETS: readonly Point[] = [
   { x: -44, y: -44 },
 ];
 
-export function correctionMarkerRows(anchors: readonly Point[]): readonly number[] {
-  const used = new Map<string, number>();
-  return anchors.map((anchor) => {
-    const key = `${Math.round(anchor.x)}:${Math.round(anchor.y)}`;
-    const row = used.get(key) ?? 0;
-    used.set(key, row + 1);
-    return row;
+const MARKER_RADIUS = 13;
+const MARKER_SPACING = 24;
+
+function clampMarkerCoordinate(value: number, extent: number): number {
+  if (extent < MARKER_RADIUS * 2) return extent / 2;
+  return Math.min(extent - MARKER_RADIUS, Math.max(MARKER_RADIUS, value));
+}
+
+function markerKey(point: Point): string {
+  return `${Math.round(point.x * 100)}:${Math.round(point.y * 100)}`;
+}
+
+function markersOverlap(a: Point, b: Point): boolean {
+  return Math.hypot(a.x - b.x, a.y - b.y) < MARKER_SPACING;
+}
+
+function* markerOffsets(width: number, depth: number): Generator<Point> {
+  yield { x: 0, y: 0 };
+  const steps = Math.max(1, Math.ceil(Math.max(width, depth) / MARKER_SPACING) + 1);
+  for (let ring = 1; ring <= steps; ring += 1) {
+    const ringOffsets: Point[] = [];
+    for (let x = -ring; x <= ring; x += 1) {
+      for (let y = -ring; y <= ring; y += 1) {
+        if (Math.max(Math.abs(x), Math.abs(y)) === ring) ringOffsets.push({ x: x * MARKER_SPACING, y: y * MARKER_SPACING });
+      }
+    }
+    ringOffsets.sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y) || b.y - a.y || a.x - b.x);
+    yield* ringOffsets;
+  }
+}
+
+export function correctionMarkerPositions(anchors: readonly Point[], width: number, depth: number): readonly Point[] {
+  const clamped = anchors.map((anchor) => ({
+    x: clampMarkerCoordinate(anchor.x, width),
+    y: clampMarkerCoordinate(anchor.y, depth),
+  }));
+  const reserved = new Set(clamped.map(markerKey));
+  const offsets = markerOffsets(width, depth);
+  const placed: Point[] = [];
+
+  return clamped.map((anchor) => {
+    const anchorKey = markerKey(anchor);
+    const fits = (candidate: Point): boolean => {
+      const key = markerKey(candidate);
+      const reservedByAnother = reserved.has(key) && key !== anchorKey;
+      return !reservedByAnother && !placed.some((other) => markersOverlap(candidate, other));
+    };
+    let position = anchor;
+    if (!fits(position)) {
+      for (const offset of offsets) {
+        const candidate = {
+          x: clampMarkerCoordinate(anchor.x + offset.x, width),
+          y: clampMarkerCoordinate(anchor.y + offset.y, depth),
+        };
+        if (fits(candidate)) {
+          position = candidate;
+          break;
+        }
+      }
+    }
+    placed.push(position);
+    return position;
   });
 }
 
@@ -288,11 +343,13 @@ export function renderStage(svg: SVGSVGElement, view: StageView, mode: DisplayMo
       const atMark = marksById.get(ghost.atMarkId);
       return fromMark && atMark ? [{ ghost, fromMark, atMark }] : [];
     });
-    const markerRows = correctionMarkerRows(
+    const markerPositions = correctionMarkerPositions(
       visibleGhosts.map(({ fromMark, atMark }) => ({
         x: (fromMark.position.x + atMark.position.x) / 2,
         y: (fromMark.position.y + atMark.position.y) / 2,
       })),
+      width,
+      depth,
     );
 
     for (const [ghostIndex, { ghost, fromMark, atMark }] of visibleGhosts.entries()) {
@@ -327,15 +384,9 @@ export function renderStage(svg: SVGSVGElement, view: StageView, mode: DisplayMo
       ghostNode.append(body);
       group.append(ghostNode);
 
-      const midX = (fromMark.position.x + atMark.position.x) / 2;
-      const midY = (fromMark.position.y + atMark.position.y) / 2;
-      const markerX = Math.min(width - 13, Math.max(13, midX));
-      const baseMarkerY = Math.min(depth - 13, Math.max(13, midY));
-      const markerRow = markerRows[ghostIndex] ?? 0;
-      const downwardY = baseMarkerY + markerRow * 24;
-      const markerY = downwardY <= depth - 13 ? downwardY : Math.max(13, baseMarkerY - markerRow * 24);
+      const markerPosition = markerPositions[ghostIndex] ?? { x: width / 2, y: depth / 2 };
       const markerBadge = svgElement('g');
-      markerBadge.setAttribute('transform', pointTransform(markerX, markerY));
+      markerBadge.setAttribute('transform', pointTransform(markerPosition.x, markerPosition.y));
       markerBadge.setAttribute('pointer-events', 'none');
       const badgeCircle = svgElement('circle');
       badgeCircle.setAttribute('r', '11');
