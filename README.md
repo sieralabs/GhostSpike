@@ -1,31 +1,40 @@
-# GhostSpike
+<p align="center">
+  <a href="https://ghostspike.sieralabs.com"><img src="docs/banner.png" width="100%" alt="GhostSpike — stage editor and blackout rehearsal for substitute stagehands. The Keeper of Wren Halt, with the Rehearsal card open: Start rehearsal, Lights up, Retry missed moves."></a>
+</p>
 
-**A substitute stagehand's playable rehearsal. The blackout hides the answers;
-the ghosts show exactly where a misplaced prop belonged.**
+<h1 align="center">GhostSpike</h1>
 
-A stage manager lays out spike marks, props, crew roles and cues on a simple
-SVG ground plan. A substitute picks their crew track, watches its moves once,
-then performs them in a blackout. Put the suitcase on B instead of D and,
-when the lights come up, the suitcase is still on B, its ghost stands on D,
-and a labelled trail explains why it belongs there. The substitute retries
-only that move, then prints a personalised cue card. GhostSpike trains
-offstage, before the show; it is not for a phone during a live change.
+<p align="center">
+  <b>A substitute stagehand's playable rehearsal.</b><br>
+  The blackout hides the answers; the ghosts show exactly where a misplaced prop belonged.
+</p>
 
-Static browser app: SVG, local JSON files and browser printing. No back end,
-account, payment, network request or cloud inference.
+<p align="center">
+  <a href="https://ghostspike.sieralabs.com"><img alt="Live at ghostspike.sieralabs.com" src="https://img.shields.io/badge/live-ghostspike.sieralabs.com-10b981?style=flat-square&labelColor=17120d"></a>
+  <a href="https://sieralabs.github.io/GhostSpike/"><img alt="Also on GitHub Pages" src="https://img.shields.io/badge/GitHub_Pages-live-7c3aed?style=flat-square&labelColor=17120d"></a>
+  <a href="https://github.com/sieralabs/GhostSpike/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/sieralabs/GhostSpike/actions/workflows/ci.yml/badge.svg?style=flat-square"></a>
+  <a href="https://devpost.com/software/ghostspike-the-keeper-of-wren-halt"><img alt="Kiroween 2026 Costume Contest" src="https://img.shields.io/badge/Kiroween_2026-Costume_Contest-7c3aed?style=flat-square&labelColor=17120d"></a>
+  <a href="package.json"><img alt="Version 0.1.0" src="https://img.shields.io/badge/version-0.1.0-7c3aed?style=flat-square&labelColor=17120d"></a>
+  <a href="package.json"><img alt="TypeScript 7, Vite 8, Vitest 5, zero runtime dependencies" src="https://img.shields.io/badge/stack-TypeScript_7_%C2%B7_Vite_8_%C2%B7_Vitest_5-7c3aed?style=flat-square&labelColor=17120d&logo=typescript&logoColor=white"></a>
+  <a href="LICENSE"><img alt="License MIT" src="https://img.shields.io/badge/license-MIT-5b5566?style=flat-square&labelColor=17120d"></a>
+</p>
 
-> **Kiroween 2026 · Costume Contest · by SIERA Labs · built with Kiro.**
-> Kiro, the hackathon's sponsor, is the tool this entry is built with: the
-> spec, the project steering and the hooks that check every change live in
-> [`.kiro/`](.kiro/). See [How Kiro is used](#how-kiro-is-used).
+<p align="center">
+  <a href="https://ghostspike.sieralabs.com"><b>ghostspike.sieralabs.com</b></a> ·
+  <a href="https://sieralabs.github.io/GhostSpike/">GitHub Pages</a> ·
+  <a href="https://devpost.com/software/ghostspike-the-keeper-of-wren-halt">Devpost</a> ·
+  <a href="https://www.youtube.com/watch?v=Xyl0PVgkPns">Demo video</a>
+</p>
 
-[The loop](#the-rehearsal-loop) ·
-[Status](#status) ·
-[Architecture](#architecture) ·
-[Quickstart](#quickstart) ·
-[Testing](#testing) ·
-[How Kiro is used](#how-kiro-is-used) ·
-[Project structure](#project-structure)
+<p align="center"><sub>
+  <a href="#the-rehearsal-loop">The loop</a> ·
+  <a href="#status">Status</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#quickstart">Quickstart</a> ·
+  <a href="#testing">Testing</a> ·
+  <a href="#how-kiro-is-used">How Kiro is used</a> ·
+  <a href="#project-structure">Project structure</a>
+</sub></p>
 
 ---
 
@@ -46,13 +55,33 @@ and the old one does not. The drill is the show's own data, not a canned
 puzzle. The sample show and its demo path are in
 [`fixtures/README.md`](fixtures/README.md).
 
+A stage manager lays out spike marks, props, crew roles and cues on a simple
+SVG ground plan. A substitute picks their crew track, watches its moves once,
+then performs them in a blackout. Put the suitcase on B instead of D and,
+when the lights come up, the suitcase is still on B, its ghost stands on D,
+and a labelled trail explains why it belongs there. The substitute retries
+only that move, then prints a personalised cue card. GhostSpike trains
+offstage, before the show; it is not for a phone during a live change.
+
+Static browser app: SVG, local JSON files and browser printing. No back end,
+account, payment, network request or cloud inference.
+
+> **Kiroween 2026 · Costume Contest · by SIERA Labs · built with Kiro.**
+> Kiro, the hackathon's sponsor, is the tool this entry is built with: the
+> spec, the project steering and the hooks that check every change live in
+> [`.kiro/`](.kiro/). See [How Kiro is used](#how-kiro-is-used).
+
+---
+
 ## Status
 
-Status on 3 Dec 2026: **feature complete**. Packets 1–10 are implemented:
+Status on 4 Dec 2026: **feature complete**. Packets 1–10 are implemented:
 schema validation, editor, rehearsal, scoring, ghosts, accessible modes,
 local import/export, printable cue cards, integration coverage and the static
-production build. GhostSpike is for offstage rehearsal, not for use during a
-performance.
+production build — plus the polish rounds after them (theatre visuals,
+synthesised music and sound effects, accordion sidebar, compact Rehearsal
+card, props drawn as objects, rehearsal resume, next-cue preview).
+GhostSpike is for offstage rehearsal, not for use during a performance.
 
 | Part | State |
 | --- | --- |
@@ -64,7 +93,12 @@ performance.
 | Printable cue card | Done |
 | Theatre visuals: curtains, footlights, wood floor, sheet ghosts, collision-free labels | Done |
 | Synthesised music and sound effects (off by default, mute choice remembered) | Done |
-| Hosted no-login URL | Done: https://sieralabs.github.io/GhostSpike/ |
+| Props drawn as objects, rehearsal resume, next-cue preview | Done |
+| Accordion sidebar, Rehearsal stays open and compact | Done |
+| Hosted no-login URL | Done: https://ghostspike.sieralabs.com and https://sieralabs.github.io/GhostSpike/ |
+| Tests | 144 passing (`npm run check`) |
+
+---
 
 ## Architecture
 
@@ -123,6 +157,8 @@ The full design, including the state machine, the scoring table and the
 decisions taken where the brief was open, is in
 [`design.md`](.kiro/specs/ghost-spike/design.md).
 
+---
+
 ## Quickstart
 
 You need Node.js 22.18 or later and npm.
@@ -146,6 +182,8 @@ npm run preview   # serve dist/ locally
 folder. Serve it over HTTP rather than opening the file directly: browsers
 refuse to run module scripts from `file://` pages.
 
+---
+
 ## Testing
 
 ```sh
@@ -155,18 +193,28 @@ npm run check       # typecheck, then tests: the same check the Kiro hooks run
 npm run guard       # commit guard: what the next commit would contain
 ```
 
-| Suite | What it proves | Today |
-| --- | --- | --- |
-| `tests/fixture.test.ts` | The sample show is consistent and contains the demo cases | Live |
-| `tests/architecture.test.ts` | Folder map and contracts, layering, DOM-free core, no geometry in scoring, no network, no HTML sinks | Live |
-| `tests/guard.test.ts` | The commit guard's matching | Live |
-| `tests/editor.test.ts` | Editor round trip, retargeting one move, refused edits | Live |
-| `tests/score.test.ts` | Verdicts, "the wrong prop cannot count", "proximity cannot count", ghosts, identical results across modes | Live |
-| `tests/retry.test.ts` | Preview, hidden targets in blackout, retry of only the missed move, edit then rerun | Live |
+| Suite | What it proves |
+| --- | --- |
+| `tests/fixture.test.ts` | The sample show is consistent and contains the demo cases |
+| `tests/architecture.test.ts` | Folder map and contracts, layering, DOM-free core, no geometry in scoring, no network, no HTML sinks |
+| `tests/guard.test.ts` | The commit guard's matching |
+| `tests/editor.test.ts` | Editor round trip, retargeting one move, refused edits |
+| `tests/score.test.ts` | Verdicts, "the wrong prop cannot count", "proximity cannot count", ghosts, identical results across modes |
+| `tests/retry.test.ts` | Preview, hidden targets in blackout, retry of only the missed move, edit then rerun |
+| `tests/stage.test.ts` | Stage input turns pointer and keyboard into ID-only intents |
+| `tests/layout.test.ts` | Labels never cover a mark |
+| `tests/print.test.ts` | Cue card build and render |
+| `tests/styles.test.ts` | Stylesheet rules, including the compact Rehearsal card |
+| `tests/audio.test.ts` | Sound stays off until turned on |
+| `tests/main.test.ts` | Composition root wiring |
+| `tests/integration.test.ts` | End-to-end rehearsal through the real modules |
 
-Each todo is named after the acceptance criterion it covers, for example
-`5.2 the wrong prop cannot count`, so a test maps straight back to
+144 tests passing. Each todo is named after the acceptance criterion it
+covers, for example `5.2 the wrong prop cannot count`, so a test maps
+straight back to
 [`requirements.md`](.kiro/specs/ghost-spike/requirements.md).
+
+---
 
 ## How Kiro is used
 
@@ -216,6 +264,8 @@ guardrail test as the reason. Kiro then removes the shortcut. The same page
 notes which hook outputs reach the agent in Kiro CLI 3.8.1, which is why
 there is no on-save hook.
 
+---
+
 ## Privacy and content
 
 - Everything runs in the browser. Shows are imported and exported as local
@@ -229,17 +279,21 @@ there is no on-save hook.
   API. No audio file is loaded. Sound stays off until the player turns it
   on, and only that on/off choice is kept in `localStorage`.
 
+---
+
 ## Project structure
 
 | Path | Contents |
 | --- | --- |
 | [`src/`](src/) | The modules of the folder map (core: `schema`, `editor`, `rehearsal`, `score`; view: `layout`, `scenery`, `stage`, `print`, `styles`, `audio`) and the composition root `main.ts`. |
 | [`fixtures/`](fixtures/) | The original sample show, "The Keeper of Wren Halt": two crew tracks, three cues, nine marks, five props. |
-| [`tests/`](tests/) | Vitest suites: fixture, architecture guardrails, commit guard, editor round trip, scoring, retry. |
+| [`tests/`](tests/) | Vitest suites: fixture, architecture guardrails, commit guard, editor round trip, scoring, retry, stage, layout, print, styles, audio, composition root, integration. |
 | [`scripts/`](scripts/) | `check.ts` (typecheck and tests) and `guard.ts` (commit guard), run by npm scripts and Kiro hooks. |
 | [`.kiro/`](.kiro/) | Kiro spec, steering and hooks. |
-| [`docs/`](docs/) | How the Kiro workflow runs in this repository, with the hook proof. |
+| [`docs/`](docs/) | `banner.png` (this README's banner) and `kiro-workflow.md` (how the Kiro workflow runs in this repository, with the hook proof). |
 | [`index.html`](index.html), [`vite.config.ts`](vite.config.ts), [`tsconfig.json`](tsconfig.json) | App shell, build and test configuration, TypeScript settings. |
+
+---
 
 ## License
 
