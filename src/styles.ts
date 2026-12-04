@@ -186,13 +186,18 @@ export const APP_STYLES = `
   .card form { display: flex; flex-direction: column; gap: 0.6rem; }
   .card h2 { margin: 0; font-family: var(--display); font-size: 1.15rem; letter-spacing: 0.03em; color: var(--brass-bright); display: flex; align-items: center; gap: 0.5rem; }
   .card h2::before { content: ''; width: 0.55rem; height: 0.55rem; border-radius: 2px; background: var(--brass); box-shadow: 0 0 10px rgba(232, 177, 90, 0.6); }
-  .rehearsal-card { border-color: rgba(232, 177, 90, 0.45); padding: 0.7rem 0.85rem 0.8rem; gap: 0.5rem; }
-  .rehearsal-card .control-stack { gap: 0.45rem; }
+  .rehearsal-card { border-color: rgba(232, 177, 90, 0.45); padding: 0.6rem 0.7rem 0.65rem; gap: 0.45rem; }
+  /* The rehearsal card runs tighter than the other cards so the long panel
+     needs less scrolling. Scoped here so only this card is affected. */
+  .rehearsal-card .control-stack { gap: 0.4rem; }
+  .rehearsal-card .control { gap: 0.25rem; }
+  .rehearsal-card .control label, .rehearsal-card .control span { font-size: 0.75rem; }
+  .rehearsal-card select { padding: 0.35rem 0.5rem; min-height: 1.9rem; }
   .rehearsal-card .mode-toggles { gap: 0.4rem; }
-  .rehearsal-card .check { min-height: 2rem; padding: 0.35rem 0.55rem; }
+  .rehearsal-card .check { padding: 0.3rem 0.45rem; min-height: 1.9rem; gap: 0.4rem; font-size: 0.8rem; }
   .rehearsal-card .rehearsal-actions { gap: 0.4rem; }
-  .rehearsal-card .rehearsal-actions button { min-height: 2rem; padding: 0.35rem 0.5rem; font-size: 0.88rem; }
-  .rehearsal-card .hint { font-size: 0.8rem; line-height: 1.4; }
+  .rehearsal-card .rehearsal-actions button { padding: 0.35rem 0.5rem; min-height: 1.9rem; font-size: 0.85rem; }
+  .rehearsal-card .hint { font-size: 0.78rem; line-height: 1.35; }
   .card-toggle {
     display: flex;
     align-items: center;
